@@ -1,0 +1,76 @@
+import '../../core/immich/album.dart';
+import '../../core/immich/immich_asset.dart';
+import '../../core/immich/stack.dart';
+import 'review_set.dart';
+
+/// How many `fetchStack` calls run at once while expanding Stacks.
+///
+/// A heavily-Stacked Album (a year of bursts) could otherwise fire hundreds
+/// of simultaneous requests at the server.
+const _stackExpansionConcurrency = 8;
+
+/// Assembles one Album's Assets into a Review Set.
+///
+/// Expands every Stack via [fetchStack] so each member becomes its own entry
+/// (ADR-0005), drops every hidden live-photo motion part wherever it turns
+/// up — top-level or inside a Stack — and orders the result chronologically.
+Future<ReviewSet> buildReviewSet(
+  ImmichAlbumDetail album, {
+  required Future<ImmichStack> Function(String stackId) fetchStack,
+}) async {
+  final entries = <ReviewEntry>[];
+  final livePhotoVideoIds = <String>{};
+
+  void collect(ImmichAsset asset, {required bool isStacked}) {
+    if (asset.livePhotoVideoId != null) {
+      livePhotoVideoIds.add(asset.livePhotoVideoId!);
+    }
+    entries.add(_toEntry(asset, isStacked: isStacked));
+  }
+
+  final stacked = album.assets.where((asset) => asset.stackId != null).toList();
+  final unstacked = album.assets.where((asset) => asset.stackId == null);
+
+  for (final asset in unstacked) {
+    collect(asset, isStacked: false);
+  }
+
+  for (var i = 0; i < stacked.length; i += _stackExpansionConcurrency) {
+    final batch = stacked.skip(i).take(_stackExpansionConcurrency);
+    final stacks = await Future.wait(
+      batch.map((asset) => fetchStack(asset.stackId!)),
+    );
+    for (final stack in stacks) {
+      for (final member in stack.assets) {
+        collect(member, isStacked: true);
+      }
+    }
+  }
+
+  final reviewable = entries
+      .where((entry) => !livePhotoVideoIds.contains(entry.assetId))
+      .toList()
+    ..sort((a, b) => a.capturedAt.compareTo(b.capturedAt));
+
+  return ReviewSet(reviewable);
+}
+
+ReviewEntry _toEntry(ImmichAsset asset, {required bool isStacked}) =>
+    ReviewEntry(
+      assetId: asset.id,
+      ownerId: asset.ownerId,
+      filename: asset.originalFileName,
+      capturedAt: asset.fileCreatedAt,
+      mediaType: asset.type,
+      isStacked: isStacked,
+      cameraLabel: _cameraLabel(asset),
+    );
+
+String? _cameraLabel(ImmichAsset asset) {
+  final parts = [
+    asset.cameraMake,
+    asset.cameraModel,
+  ].whereType<String>().where((part) => part.trim().isNotEmpty);
+  final label = parts.join(' ').trim();
+  return label.isEmpty ? null : label;
+}
