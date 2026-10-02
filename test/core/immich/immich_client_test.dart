@@ -157,5 +157,36 @@ void main() {
         throwsA(isA<UnexpectedResponse>()),
       );
     });
+
+    test('valid JSON of the wrong shape is reported, not a crash', () async {
+      // What a reverse proxy or a non-Immich host behind the URL would say.
+      transport.stubJson('/server/version', {'error': 'bad gateway'});
+
+      await expectLater(
+        client.serverVersion(),
+        throwsA(isA<UnexpectedResponse>()),
+      );
+    });
+
+    test('a user payload missing a field is reported, not a crash', () async {
+      transport.stubJson('/users/me', {'id': 'user-1', 'name': 'Michal'});
+
+      await expectLater(
+        client.currentUser(apiKey: 'secret'),
+        throwsA(isA<UnexpectedResponse>()),
+      );
+    });
+
+    test('a GET carries no content-type-bearing body', () async {
+      transport.stubJson('/server/version', {
+        'major': 3,
+        'minor': 3,
+        'patch': 0,
+      });
+
+      await client.serverVersion();
+
+      expect(transport.lastRequest.jsonBody, isNull);
+    });
   });
 }

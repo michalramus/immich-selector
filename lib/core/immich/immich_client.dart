@@ -29,10 +29,9 @@ class ImmichClient {
 
   /// The server's version. Needs no API key.
   Future<ServerVersion> serverVersion() async {
-    final json = await _getJson(
-      const TransportRequest(method: 'GET', path: '/server/version'),
-    );
-    return ServerVersion.fromJson(json);
+    const request = TransportRequest(method: 'GET', path: '/server/version');
+    final reply = await _getJson(request);
+    return _shaped(request, reply, ServerVersion.fromJson);
   }
 
   /// Checks the server is new enough, throwing [ServerTooOld] if it is not.
@@ -48,17 +47,36 @@ class ImmichClient {
   ///
   /// Throws [ApiKeyRejected] if the server refuses the key.
   Future<ImmichUser> currentUser({required String apiKey}) async {
-    final json = await _getJson(
-      TransportRequest(
-        method: 'GET',
-        path: '/users/me',
-        headers: {_apiKeyHeader: apiKey},
-      ),
+    final request = TransportRequest(
+      method: 'GET',
+      path: '/users/me',
+      headers: {_apiKeyHeader: apiKey},
     );
-    return ImmichUser.fromJson(json);
+    final reply = await _getJson(request);
+    return _shaped(request, reply, ImmichUser.fromJson);
   }
 
-  Future<Map<String, Object?>> _getJson(TransportRequest request) async {
+  /// Parses a reply, reporting a reply of the wrong shape as a failure.
+  ///
+  /// A reverse proxy or a non-Immich host can answer 200 with perfectly valid
+  /// JSON that means nothing here. That is the server's problem, not a crash.
+  T _shaped<T>(
+    TransportRequest request,
+    _Reply reply,
+    T Function(Map<String, Object?>) parse,
+  ) {
+    try {
+      return parse(reply.json);
+    } on TypeError {
+      throw UnexpectedResponse(
+        request: request.toString(),
+        statusCode: reply.statusCode,
+        body: jsonEncode(reply.json),
+      );
+    }
+  }
+
+  Future<_Reply> _getJson(TransportRequest request) async {
     final TransportResponse response;
     try {
       response = await transport.send(request);
@@ -94,6 +112,14 @@ class ImmichClient {
         body: response.body,
       );
     }
-    return decoded;
+    return _Reply(statusCode: response.statusCode, json: decoded);
   }
+}
+
+/// A successful reply, decoded but not yet interpreted.
+class _Reply {
+  const _Reply({required this.statusCode, required this.json});
+
+  final int statusCode;
+  final Map<String, Object?> json;
 }
