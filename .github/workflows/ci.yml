@@ -24,6 +24,10 @@ jobs:
       - run: dart run build_runner build
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze
+      # riverpod_lint runs through custom_lint's CLI: registering it as an
+      # analyzer plugin is deprecated in current Dart, and `flutter analyze`
+      # does not execute custom lints.
+      - run: dart run custom_lint
       - run: flutter test
 
   build:
