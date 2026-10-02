@@ -18,6 +18,7 @@ class Settings extends Table {
 /// The Accounts this app can act as.
 ///
 /// API keys are deliberately absent: they live in the OS keychain, never here.
+@DataClassName('AccountRow')
 class Accounts extends Table {
   /// The Immich user id. Also what an Asset's owner is matched against.
   TextColumn get id => text()();
@@ -55,15 +56,15 @@ class AppDatabase extends _$AppDatabase {
     );
   }
 
-  Future<List<Account>> allAccounts() =>
+  Future<List<AccountRow>> allAccounts() =>
       (select(accounts)..orderBy([(a) => OrderingTerm(expression: a.addedAt)]))
           .get();
 
-  Stream<List<Account>> watchAccounts() =>
+  Stream<List<AccountRow>> watchAccounts() =>
       (select(accounts)..orderBy([(a) => OrderingTerm(expression: a.addedAt)]))
           .watch();
 
-  Future<void> upsertAccount(Account account) =>
+  Future<void> upsertAccount(AccountRow account) =>
       into(accounts).insertOnConflictUpdate(account);
 
   Future<void> renameAccount(String id, String? label) =>

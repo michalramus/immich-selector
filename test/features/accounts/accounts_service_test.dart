@@ -254,7 +254,7 @@ void main() {
       await service.rename(account, 'Me');
 
       final stored = (await service.accounts()).single;
-      expect(AccountsService.labelOf(stored), 'Me');
+      expect(stored.displayName, 'Me');
       expect(stored.name, 'Michal');
     });
 
@@ -266,10 +266,7 @@ void main() {
 
       await service.rename(account, '   ');
 
-      expect(
-        AccountsService.labelOf((await service.accounts()).single),
-        'Michal',
-      );
+      expect((await service.accounts()).single.displayName, 'Michal');
     });
 
     test('removing an Account takes its key with it', () async {

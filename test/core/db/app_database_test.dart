@@ -68,7 +68,7 @@ void main() {
   });
 }
 
-Account _account(String id, {DateTime? addedAt}) => Account(
+AccountRow _account(String id, {DateTime? addedAt}) => AccountRow(
   id: id,
   name: 'Name of $id',
   email: '$id@example.com',

@@ -4,6 +4,7 @@ import '../../core/immich/immich_failure.dart';
 import '../../core/immich/immich_user.dart';
 import '../../core/immich/server_version.dart';
 import '../../core/immich/transport.dart';
+import 'account.dart';
 import 'account_failure.dart';
 import 'api_key_store.dart';
 
@@ -27,9 +28,11 @@ class AccountsService {
 
   Future<String?> serverUrl() => _db.serverUrl();
 
-  Stream<List<Account>> watchAccounts() => _db.watchAccounts();
+  Stream<List<Account>> watchAccounts() =>
+      _db.watchAccounts().map((rows) => rows.map(_toDomain).toList());
 
-  Future<List<Account>> accounts() => _db.allAccounts();
+  Future<List<Account>> accounts() async =>
+      (await _db.allAccounts()).map(_toDomain).toList();
 
   /// Points the app at a server, refusing one too old to work against.
   ///
@@ -52,15 +55,15 @@ class AccountsService {
       onRejected: () => const InvalidApiKey(),
     );
 
-    final account = Account(
+    final row = AccountRow(
       id: user.id,
       name: user.name,
       email: user.email,
       addedAt: DateTime.now(),
     );
-    await _db.upsertAccount(account);
+    await _db.upsertAccount(row);
     await _keys.write(user.id, apiKey.trim());
-    return account;
+    return _toDomain(row);
   }
 
   /// Re-checks a stored Account's key.
@@ -70,11 +73,11 @@ class AccountsService {
   Future<ImmichUser> revalidate(Account account) async {
     final client = await _client();
     final apiKey = await _keys.read(account.id);
-    if (apiKey == null) throw RevokedApiKey(labelOf(account));
+    if (apiKey == null) throw RevokedApiKey(account.displayName);
 
     return _run(
       () => client.currentUser(apiKey: apiKey),
-      onRejected: () => RevokedApiKey(labelOf(account)),
+      onRejected: () => RevokedApiKey(account.displayName),
     );
   }
 
@@ -95,8 +98,13 @@ class AccountsService {
   /// The API key for [accountId], or null if it is not in the keychain.
   Future<String?> apiKeyFor(String accountId) => _keys.read(accountId);
 
-  /// What to call an Account: the Reviewer's label if they set one.
-  static String labelOf(Account account) => account.label ?? account.name;
+  static Account _toDomain(AccountRow row) => Account(
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    label: row.label,
+    addedAt: row.addedAt,
+  );
 
   Future<ImmichClient> _client() async {
     final url = await _db.serverUrl();
