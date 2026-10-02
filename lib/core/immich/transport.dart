@@ -41,9 +41,27 @@ class TransportResponse {
   bool get isSuccess => statusCode >= 200 && statusCode < 300;
 }
 
+/// What Immich replied to a request expecting binary media rather than JSON.
+///
+/// A separate type from [TransportResponse] rather than a `body` that is
+/// sometimes a String and sometimes bytes: media endpoints never carry JSON,
+/// so there is nothing to decode and nothing worth sharing with the text path.
+class TransportBytes {
+  const TransportBytes({required this.statusCode, required this.bytes});
+
+  final int statusCode;
+  final List<int> bytes;
+
+  bool get isSuccess => statusCode >= 200 && statusCode < 300;
+}
+
 /// Carries [TransportRequest]s to a server and returns its replies.
 abstract interface class HttpTransport {
   Future<TransportResponse> send(TransportRequest request);
+
+  /// Like [send], for endpoints that answer with a binary body — thumbnails
+  /// and previews — rather than JSON.
+  Future<TransportBytes> sendBytes(TransportRequest request);
 }
 
 /// Thrown by a [HttpTransport] when the server could not be reached at all.

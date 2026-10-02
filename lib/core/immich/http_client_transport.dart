@@ -28,6 +28,35 @@ class HttpClientTransport implements HttpTransport {
 
   @override
   Future<TransportResponse> send(TransportRequest request) async {
+    final response = await _readResponse(
+      request,
+      (streamed) => streamed.stream.bytesToString().timeout(timeout),
+    );
+    return TransportResponse(
+      statusCode: response.statusCode,
+      body: response.body,
+    );
+  }
+
+  @override
+  Future<TransportBytes> sendBytes(TransportRequest request) async {
+    final response = await _readResponse(
+      request,
+      (streamed) => streamed.stream.toBytes().timeout(timeout),
+    );
+    return TransportBytes(
+      statusCode: response.statusCode,
+      bytes: response.body,
+    );
+  }
+
+  /// Sends [request] and reads its body with [readBody], folding every way
+  /// the attempt can fail — connecting, or reading — into one
+  /// [TransportUnreachable].
+  Future<_RawResponse<T>> _readResponse<T>(
+    TransportRequest request,
+    Future<T> Function(http.StreamedResponse) readBody,
+  ) async {
     final url = baseUrl.replace(
       path: '${baseUrl.path}${request.path}',
       queryParameters: request.query.isEmpty ? null : request.query,
@@ -46,9 +75,9 @@ class HttpClientTransport implements HttpTransport {
     }
 
     try {
-      final response = await _client.send(outgoing).timeout(timeout);
-      final body = await response.stream.bytesToString().timeout(timeout);
-      return TransportResponse(statusCode: response.statusCode, body: body);
+      final streamed = await _client.send(outgoing).timeout(timeout);
+      final body = await readBody(streamed);
+      return _RawResponse(statusCode: streamed.statusCode, body: body);
     } on TimeoutException catch (e) {
       throw TransportUnreachable(e);
     } on SocketException catch (e) {
@@ -63,4 +92,13 @@ class HttpClientTransport implements HttpTransport {
   }
 
   void close() => _client.close();
+}
+
+/// A response with its body already read, before it is shaped into a
+/// [TransportResponse] or [TransportBytes].
+class _RawResponse<T> {
+  const _RawResponse({required this.statusCode, required this.body});
+
+  final int statusCode;
+  final T body;
 }

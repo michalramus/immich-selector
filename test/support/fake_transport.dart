@@ -10,6 +10,7 @@ import 'package:immich_selector/core/immich/transport.dart';
 class FakeTransport implements HttpTransport {
   final List<TransportRequest> requests = [];
   final Map<String, TransportResponse> _byPath = {};
+  final Map<String, TransportBytes> _bytesByPath = {};
   Object? _unreachableCause;
 
   /// The requests that were sent, in order.
@@ -33,6 +34,11 @@ class FakeTransport implements HttpTransport {
     _byPath[path] = TransportResponse(statusCode: statusCode, body: '');
   }
 
+  /// Serve raw [bytes] for a [sendBytes] GET of [path], such as a thumbnail.
+  void stubBytes(String path, List<int> bytes, {int statusCode = 200}) {
+    _bytesByPath[path] = TransportBytes(statusCode: statusCode, bytes: bytes);
+  }
+
   /// Make every request fail as though the server were not there.
   void stubUnreachable([Object cause = 'connection refused']) {
     _unreachableCause = cause;
@@ -49,6 +55,22 @@ class FakeTransport implements HttpTransport {
       throw StateError(
         'FakeTransport has no stub for ${request.method} ${request.path}. '
         'Stubbed paths: ${_byPath.keys.join(', ')}',
+      );
+    }
+    return stubbed;
+  }
+
+  @override
+  Future<TransportBytes> sendBytes(TransportRequest request) async {
+    requests.add(request);
+    if (_unreachableCause case final cause?) {
+      throw TransportUnreachable(cause);
+    }
+    final stubbed = _bytesByPath[request.path];
+    if (stubbed == null) {
+      throw StateError(
+        'FakeTransport has no byte stub for ${request.method} '
+        '${request.path}. Stubbed paths: ${_bytesByPath.keys.join(', ')}',
       );
     }
     return stubbed;
