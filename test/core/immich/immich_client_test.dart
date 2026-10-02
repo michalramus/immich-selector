@@ -1,10 +1,17 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_selector/core/immich/album.dart';
 import 'package:immich_selector/core/immich/immich_client.dart';
 import 'package:immich_selector/core/immich/immich_failure.dart';
 import 'package:immich_selector/core/immich/immich_user.dart';
 import 'package:immich_selector/core/immich/server_version.dart';
 
 import '../../support/fake_transport.dart';
+
+Map<String, Object?> _user(String id, String name) => {
+  'id': id,
+  'name': name,
+  'email': '$id@example.com',
+};
 
 void main() {
   late FakeTransport transport;
@@ -109,6 +116,203 @@ void main() {
       expect(transport.lastRequest.headers['x-api-key'], 'secret');
       expect(transport.lastRequest.query, isEmpty);
       expect(transport.lastRequest.path, '/users/me');
+    });
+  });
+
+  group('albums', () {
+    final payload = [
+      {
+        'id': 'album-1',
+        'albumName': 'Summer 2020',
+        'assetCount': 42,
+        'startDate': '2020-06-01T00:00:00.000Z',
+        'endDate': '2020-08-31T00:00:00.000Z',
+        'owner': _user('user-michal', 'Michal'),
+        'albumUsers': [
+          {'user': _user('user-michal', 'Michal'), 'role': 'editor'},
+          {'user': _user('user-partner', 'Partner'), 'role': 'viewer'},
+        ],
+        'shared': true,
+      },
+    ];
+
+    test('reads every Album the key can see', () async {
+      transport.stubJson('/albums', payload);
+
+      final albums = await client.albums(apiKey: 'secret');
+
+      expect(albums, hasLength(1));
+      final album = albums.single;
+      expect(album.id, 'album-1');
+      expect(album.name, 'Summer 2020');
+      expect(album.assetCount, 42);
+      expect(album.ownerId, 'user-michal');
+      expect(album.shared, isTrue);
+      expect(album.members.map((m) => m.id), ['user-michal', 'user-partner']);
+      expect(album.startDate, DateTime.parse('2020-06-01T00:00:00.000Z'));
+    });
+
+    test('sends the key and no query', () async {
+      transport.stubJson('/albums', payload);
+
+      await client.albums(apiKey: 'secret');
+
+      expect(transport.lastRequest.path, '/albums');
+      expect(transport.lastRequest.headers['x-api-key'], 'secret');
+      expect(transport.lastRequest.query, isEmpty);
+    });
+  });
+
+  group('albumDetail', () {
+    final payload = {
+      'id': 'album-1',
+      'albumName': 'Summer 2020',
+      'assetCount': 1,
+      'owner': _user('user-michal', 'Michal'),
+      'albumUsers': [
+        {'user': _user('user-michal', 'Michal'), 'role': 'editor'},
+      ],
+      'shared': false,
+      'assets': [
+        {
+          'id': 'asset-1',
+          'ownerId': 'user-michal',
+          'originalFileName': 'IMG_0001.jpg',
+          'fileCreatedAt': '2020-06-01T12:00:00.000Z',
+          'type': 'IMAGE',
+        },
+      ],
+    };
+
+    test('omits withoutAssets when not requested', () async {
+      transport.stubJson('/albums/album-1', payload);
+
+      final detail = await client.albumDetail(
+        apiKey: 'secret',
+        albumId: 'album-1',
+      );
+
+      expect(transport.lastRequest.path, '/albums/album-1');
+      expect(transport.lastRequest.query, isEmpty);
+      expect(detail.assets, hasLength(1));
+      expect(detail.contributorCounts, isNull);
+    });
+
+    test('sends withoutAssets=true when requested', () async {
+      transport.stubJson('/albums/album-1', payload);
+
+      await client.albumDetail(
+        apiKey: 'secret',
+        albumId: 'album-1',
+        withoutAssets: true,
+      );
+
+      expect(transport.lastRequest.query, {'withoutAssets': 'true'});
+    });
+
+    test('reads a shared Album\'s contributor counts', () async {
+      transport.stubJson('/albums/album-1', {
+        ...payload,
+        'shared': true,
+        'contributorCounts': [
+          {'userId': 'user-michal', 'assetCount': 1},
+        ],
+      });
+
+      final detail = await client.albumDetail(
+        apiKey: 'secret',
+        albumId: 'album-1',
+      );
+
+      expect(detail.contributorCounts, [
+        const ImmichContributorCount(userId: 'user-michal', assetCount: 1),
+      ]);
+    });
+  });
+
+  group('stack', () {
+    test('reads the Stack\'s full membership', () async {
+      transport.stubJson('/stacks/stack-1', {
+        'id': 'stack-1',
+        'primaryAssetId': 'asset-1',
+        'assets': [
+          {
+            'id': 'asset-1',
+            'ownerId': 'user-michal',
+            'originalFileName': 'IMG_0001.jpg',
+            'fileCreatedAt': '2020-06-01T12:00:00.000Z',
+            'type': 'IMAGE',
+          },
+          {
+            'id': 'asset-2',
+            'ownerId': 'user-michal',
+            'originalFileName': 'IMG_0001.raw',
+            'fileCreatedAt': '2020-06-01T12:00:00.000Z',
+            'type': 'IMAGE',
+          },
+        ],
+      });
+
+      final stack = await client.stack(apiKey: 'secret', stackId: 'stack-1');
+
+      expect(stack.primaryAssetId, 'asset-1');
+      expect(stack.assets.map((a) => a.id), ['asset-1', 'asset-2']);
+      expect(transport.lastRequest.path, '/stacks/stack-1');
+      expect(transport.lastRequest.headers['x-api-key'], 'secret');
+    });
+  });
+
+  group('thumbnailBytes', () {
+    final bytes = [0xFF, 0xD8, 0xFF, 0xD9];
+
+    test('returns the bytes the server served', () async {
+      transport.stubBytes('/assets/asset-1/thumbnail', bytes);
+
+      final result = await client.thumbnailBytes(
+        apiKey: 'secret',
+        assetId: 'asset-1',
+        size: ThumbnailSize.thumbnail,
+      );
+
+      expect(result, bytes);
+    });
+
+    test('asks for size=thumbnail for the filmstrip rendition', () async {
+      transport.stubBytes('/assets/asset-1/thumbnail', bytes);
+
+      await client.thumbnailBytes(
+        apiKey: 'secret',
+        assetId: 'asset-1',
+        size: ThumbnailSize.thumbnail,
+      );
+
+      expect(transport.lastRequest.query, {'size': 'thumbnail'});
+      expect(transport.lastRequest.headers['x-api-key'], 'secret');
+    });
+
+    test('asks for size=preview for the viewer rendition', () async {
+      transport.stubBytes('/assets/asset-1/thumbnail', bytes);
+
+      await client.thumbnailBytes(
+        apiKey: 'secret',
+        assetId: 'asset-1',
+        size: ThumbnailSize.preview,
+      );
+
+      expect(transport.lastRequest.query, {'size': 'preview'});
+    });
+
+    test('a 401 is a rejected key, same as any other endpoint', () async {
+      transport.stubBytes('/assets/asset-1/thumbnail', bytes, statusCode: 401);
+
+      await expectLater(
+        client.thumbnailBytes(
+          apiKey: 'secret',
+          assetId: 'asset-1',
+          size: ThumbnailSize.preview,
+        ),
+        throwsA(isA<ApiKeyRejected>()),
+      );
     });
   });
 

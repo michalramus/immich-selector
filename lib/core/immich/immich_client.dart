@@ -1,9 +1,25 @@
 import 'dart:convert';
 
+import 'album.dart';
 import 'immich_failure.dart';
 import 'immich_user.dart';
 import 'server_version.dart';
+import 'stack.dart';
 import 'transport.dart';
+
+/// Which rendition of an Asset's media to fetch.
+///
+/// Matches Immich's `size` query values on the thumbnail endpoint; `fullsize`
+/// and zoom-past-100% originals are not needed yet, so they are not modelled.
+enum ThumbnailSize {
+  thumbnail,
+  preview;
+
+  String get _queryValue => switch (this) {
+    ThumbnailSize.thumbnail => 'thumbnail',
+    ThumbnailSize.preview => 'preview',
+  };
+}
 
 /// Talks to one Immich server.
 ///
@@ -30,7 +46,7 @@ class ImmichClient {
   /// The server's version. Needs no API key.
   Future<ServerVersion> serverVersion() async {
     const request = TransportRequest(method: 'GET', path: '/server/version');
-    final reply = await _getJson(request);
+    final reply = await _getJsonObject(request);
     return _shaped(request, reply, ServerVersion.fromJson);
   }
 
@@ -52,8 +68,81 @@ class ImmichClient {
       path: '/users/me',
       headers: {_apiKeyHeader: apiKey},
     );
-    final reply = await _getJson(request);
+    final reply = await _getJsonObject(request);
     return _shaped(request, reply, ImmichUser.fromJson);
+  }
+
+  /// Every Album [apiKey]'s holder can see — owned or shared with them.
+  ///
+  /// Metadata only: no Assets, and no per-Owner breakdown. See [albumDetail].
+  Future<List<ImmichAlbumSummary>> albums({required String apiKey}) async {
+    final request = TransportRequest(
+      method: 'GET',
+      path: '/albums',
+      headers: {_apiKeyHeader: apiKey},
+    );
+    final reply = await _getJsonArray(request);
+    return _shapedList(request, reply, ImmichAlbumSummary.fromJson);
+  }
+
+  /// One Album's Assets and, if it is shared, its per-Owner breakdown.
+  ///
+  /// Pass [withoutAssets] when only the breakdown is wanted — the Assets list
+  /// can be large and this app's Album browser never needs it.
+  Future<ImmichAlbumDetail> albumDetail({
+    required String apiKey,
+    required String albumId,
+    bool withoutAssets = false,
+  }) async {
+    final request = TransportRequest(
+      method: 'GET',
+      path: '/albums/$albumId',
+      query: withoutAssets ? const {'withoutAssets': 'true'} : const {},
+      headers: {_apiKeyHeader: apiKey},
+    );
+    final reply = await _getJsonObject(request);
+    return _shaped(request, reply, ImmichAlbumDetail.fromJson);
+  }
+
+  /// A Stack's full membership. See [ImmichStack].
+  Future<ImmichStack> stack({
+    required String apiKey,
+    required String stackId,
+  }) async {
+    final request = TransportRequest(
+      method: 'GET',
+      path: '/stacks/$stackId',
+      headers: {_apiKeyHeader: apiKey},
+    );
+    final reply = await _getJsonObject(request);
+    return _shaped(request, reply, ImmichStack.fromJson);
+  }
+
+  /// The raw bytes of one Asset's thumbnail or preview image.
+  Future<List<int>> thumbnailBytes({
+    required String apiKey,
+    required String assetId,
+    required ThumbnailSize size,
+  }) async {
+    final request = TransportRequest(
+      method: 'GET',
+      path: '/assets/$assetId/thumbnail',
+      query: {'size': size._queryValue},
+      headers: {_apiKeyHeader: apiKey},
+    );
+
+    final TransportBytes response;
+    try {
+      response = await transport.sendBytes(request);
+    } on TransportUnreachable catch (e) {
+      throw ServerUnreachable(e.cause);
+    }
+    _checkStatus(
+      request,
+      response.statusCode,
+      () => '<${response.bytes.length} bytes>',
+    );
+    return response.bytes;
   }
 
   /// Parses a reply, reporting a reply of the wrong shape as a failure.
@@ -76,7 +165,47 @@ class ImmichClient {
     }
   }
 
-  Future<_Reply> _getJson(TransportRequest request) async {
+  /// [_shaped], for a reply whose top level is a JSON array of objects.
+  List<T> _shapedList<T>(
+    TransportRequest request,
+    _ReplyList reply,
+    T Function(Map<String, Object?>) parse,
+  ) {
+    try {
+      return reply.json.cast<Map<String, Object?>>().map(parse).toList();
+    } on TypeError {
+      throw UnexpectedResponse(
+        request: request.toString(),
+        statusCode: reply.statusCode,
+        body: jsonEncode(reply.json),
+      );
+    }
+  }
+
+  /// Throws the [ImmichFailure] a status code implies, if any.
+  ///
+  /// Shared between the JSON and binary fetch paths, which diverge only in
+  /// how they describe an unreadable body back to the Reviewer.
+  void _checkStatus(
+    TransportRequest request,
+    int statusCode,
+    String Function() describeBody,
+  ) {
+    if (statusCode == 401 || statusCode == 403) {
+      throw const ApiKeyRejected();
+    }
+    if (statusCode < 200 || statusCode >= 300) {
+      throw UnexpectedResponse(
+        request: request.toString(),
+        statusCode: statusCode,
+        body: describeBody(),
+      );
+    }
+  }
+
+  Future<(int statusCode, Object? decoded)> _getJson(
+    TransportRequest request,
+  ) async {
     final TransportResponse response;
     try {
       response = await transport.send(request);
@@ -84,20 +213,10 @@ class ImmichClient {
       throw ServerUnreachable(e.cause);
     }
 
-    if (response.statusCode == 401 || response.statusCode == 403) {
-      throw const ApiKeyRejected();
-    }
-    if (!response.isSuccess) {
-      throw UnexpectedResponse(
-        request: request.toString(),
-        statusCode: response.statusCode,
-        body: response.body,
-      );
-    }
+    _checkStatus(request, response.statusCode, () => response.body);
 
-    final Object? decoded;
     try {
-      decoded = jsonDecode(response.body);
+      return (response.statusCode, jsonDecode(response.body));
     } on FormatException {
       throw UnexpectedResponse(
         request: request.toString(),
@@ -105,14 +224,30 @@ class ImmichClient {
         body: response.body,
       );
     }
+  }
+
+  Future<_Reply> _getJsonObject(TransportRequest request) async {
+    final (statusCode, decoded) = await _getJson(request);
     if (decoded is! Map<String, Object?>) {
       throw UnexpectedResponse(
         request: request.toString(),
-        statusCode: response.statusCode,
-        body: response.body,
+        statusCode: statusCode,
+        body: jsonEncode(decoded),
       );
     }
-    return _Reply(statusCode: response.statusCode, json: decoded);
+    return _Reply(statusCode: statusCode, json: decoded);
+  }
+
+  Future<_ReplyList> _getJsonArray(TransportRequest request) async {
+    final (statusCode, decoded) = await _getJson(request);
+    if (decoded is! List<Object?>) {
+      throw UnexpectedResponse(
+        request: request.toString(),
+        statusCode: statusCode,
+        body: jsonEncode(decoded),
+      );
+    }
+    return _ReplyList(statusCode: statusCode, json: decoded);
   }
 }
 
@@ -122,4 +257,12 @@ class _Reply {
 
   final int statusCode;
   final Map<String, Object?> json;
+}
+
+/// [_Reply], for a top-level JSON array.
+class _ReplyList {
+  const _ReplyList({required this.statusCode, required this.json});
+
+  final int statusCode;
+  final List<Object?> json;
 }

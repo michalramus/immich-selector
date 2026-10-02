@@ -1,0 +1,120 @@
+import 'immich_asset.dart';
+import 'immich_user.dart';
+
+/// How many Assets one Owner contributed to an Album.
+///
+/// Immich only computes this for a shared Album's detail — a non-shared
+/// Album has exactly one contributor, its owner, for the whole `assetCount`.
+class ImmichContributorCount {
+  const ImmichContributorCount({required this.userId, required this.assetCount});
+
+  factory ImmichContributorCount.fromJson(Map<String, Object?> json) =>
+      ImmichContributorCount(
+        userId: json['userId']! as String,
+        assetCount: json['assetCount']! as int,
+      );
+
+  final String userId;
+  final int assetCount;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ImmichContributorCount &&
+      other.userId == userId &&
+      other.assetCount == assetCount;
+
+  @override
+  int get hashCode => Object.hash(userId, assetCount);
+}
+
+List<ImmichUser> _membersFromJson(Object? albumUsers) =>
+    (albumUsers! as List<Object?>)
+        .cast<Map<String, Object?>>()
+        .map((entry) => ImmichUser.fromJson(entry['user']! as Map<String, Object?>))
+        .toList();
+
+/// An Album as `GET /albums` lists it: metadata only, no Assets.
+///
+/// The owner and every shared member come through regardless — only an
+/// Album's member can contribute an Asset to it, so this is already enough
+/// to name every possible contributor, just not yet how many each gave.
+class ImmichAlbumSummary {
+  const ImmichAlbumSummary({
+    required this.id,
+    required this.name,
+    required this.assetCount,
+    required this.ownerId,
+    required this.shared,
+    required this.members,
+    this.startDate,
+    this.endDate,
+  });
+
+  factory ImmichAlbumSummary.fromJson(Map<String, Object?> json) {
+    final startDate = json['startDate'] as String?;
+    final endDate = json['endDate'] as String?;
+    return ImmichAlbumSummary(
+      id: json['id']! as String,
+      name: json['albumName']! as String,
+      assetCount: json['assetCount']! as int,
+      ownerId: (json['owner']! as Map<String, Object?>)['id']! as String,
+      shared: json['shared']! as bool,
+      members: _membersFromJson(json['albumUsers']),
+      startDate: startDate == null ? null : DateTime.parse(startDate),
+      endDate: endDate == null ? null : DateTime.parse(endDate),
+    );
+  }
+
+  final String id;
+  final String name;
+  final int assetCount;
+  final String ownerId;
+
+  /// Whether this Album has any member besides its owner.
+  final bool shared;
+
+  /// The owner, then every other member — Immich's own ordering.
+  final List<ImmichUser> members;
+
+  final DateTime? startDate;
+  final DateTime? endDate;
+}
+
+/// An Album as `GET /albums/{id}` describes it: its summary plus Assets and,
+/// for a shared Album, the per-Owner breakdown.
+class ImmichAlbumDetail {
+  const ImmichAlbumDetail({
+    required this.summary,
+    required this.assets,
+    this.contributorCounts,
+  });
+
+  factory ImmichAlbumDetail.fromJson(Map<String, Object?> json) =>
+      ImmichAlbumDetail(
+        summary: ImmichAlbumSummary.fromJson(json),
+        assets: (json['assets'] as List<Object?>?)
+                ?.cast<Map<String, Object?>>()
+                .map(ImmichAsset.fromJson)
+                .toList() ??
+            const [],
+        contributorCounts: (json['contributorCounts'] as List<Object?>?)
+            ?.cast<Map<String, Object?>>()
+            .map(ImmichContributorCount.fromJson)
+            .toList(),
+      );
+
+  final ImmichAlbumSummary summary;
+  final List<ImmichAsset> assets;
+
+  /// Null unless the Album is shared — see [ImmichContributorCount].
+  final List<ImmichContributorCount>? contributorCounts;
+
+  String get id => summary.id;
+  String get name => summary.name;
+  int get assetCount => summary.assetCount;
+  String get ownerId => summary.ownerId;
+  bool get shared => summary.shared;
+  List<ImmichUser> get members => summary.members;
+  DateTime? get startDate => summary.startDate;
+  DateTime? get endDate => summary.endDate;
+}
