@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+
 import '../../core/db/app_database.dart';
 import '../../core/immich/immich_client.dart';
 import '../../core/immich/immich_failure.dart';
@@ -38,9 +40,10 @@ class AccountsService {
   ///
   /// Returns the version found, so the Reviewer can see what they connected to.
   Future<ServerVersion> setServerUrl(String url) async {
-    final client = clientFactory(_normalise(url));
+    final baseUrl = _normalise(url);
+    final client = clientFactory(baseUrl);
     final version = await _run(() => client.assertSupportedServer());
-    await _db.setServerUrl(_normalise(url).toString());
+    await _db.setServerUrl(baseUrl.toString());
     return version;
   }
 
@@ -55,6 +58,8 @@ class AccountsService {
       onRejected: () => const InvalidApiKey(),
     );
 
+    await _keychain(() => _keys.write(user.id, apiKey.trim()));
+
     final row = AccountRow(
       id: user.id,
       name: user.name,
@@ -62,7 +67,6 @@ class AccountsService {
       addedAt: DateTime.now(),
     );
     await _db.upsertAccount(row);
-    await _keys.write(user.id, apiKey.trim());
     return _toDomain(row);
   }
 
@@ -72,7 +76,7 @@ class AccountsService {
   /// when the Account was added.
   Future<ImmichUser> revalidate(Account account) async {
     final client = await _client();
-    final apiKey = await _keys.read(account.id);
+    final apiKey = await _keychain(() => _keys.read(account.id));
     if (apiKey == null) throw RevokedApiKey(account.displayName);
 
     return _run(
@@ -90,13 +94,30 @@ class AccountsService {
   }
 
   /// Forgets an Account, taking its key out of the keychain with it.
+  ///
+  /// The key goes first: a key outliving the Account it belonged to is a secret
+  /// nothing can reach to clean up, whereas an Account whose key is already gone
+  /// can simply be removed again.
   Future<void> remove(Account account) async {
+    await _keychain(() => _keys.delete(account.id));
     await _db.deleteAccount(account.id);
-    await _keys.delete(account.id);
   }
 
   /// The API key for [accountId], or null if it is not in the keychain.
-  Future<String?> apiKeyFor(String accountId) => _keys.read(accountId);
+  Future<String?> apiKeyFor(String accountId) =>
+      _keychain(() => _keys.read(accountId));
+
+  /// Keychain access fails as an [AccountFailure], not as a raw platform
+  /// exception the UI has no way to explain.
+  Future<T> _keychain<T>(Future<T> Function() call) async {
+    try {
+      return await call();
+    } on PlatformException catch (e) {
+      throw KeychainUnavailable(e);
+    } on MissingPluginException catch (e) {
+      throw KeychainUnavailable(e);
+    }
+  }
 
   static Account _toDomain(AccountRow row) => Account(
     id: row.id,
@@ -130,13 +151,31 @@ class AccountsService {
   }
 
   /// Accepts what a person would type and makes it an API root.
+  ///
+  /// Throws [InvalidServerUrl] rather than producing a URI with no host, which
+  /// would fail much later and much less legibly.
   static Uri _normalise(String url) {
-    var text = url.trim();
-    if (!text.startsWith('http://') && !text.startsWith('https://')) {
-      text = 'https://$text';
+    final text = url.trim();
+    if (text.isEmpty) throw InvalidServerUrl(url);
+
+    final withScheme = text.startsWith('http://') || text.startsWith('https://')
+        ? text
+        : 'https://$text';
+
+    final Uri parsed;
+    try {
+      parsed = Uri.parse(withScheme);
+    } on FormatException {
+      throw InvalidServerUrl(url);
     }
-    text = text.replaceAll(RegExp(r'/+$'), '');
-    if (!text.endsWith('/api')) text = '$text/api';
-    return Uri.parse(text);
+    if (parsed.host.isEmpty) throw InvalidServerUrl(url);
+
+    final path = parsed.path.replaceAll(RegExp(r'/+$'), '');
+    return Uri(
+      scheme: parsed.scheme,
+      host: parsed.host,
+      port: parsed.hasPort ? parsed.port : null,
+      path: path.endsWith('/api') ? path : '$path/api',
+    );
   }
 }

@@ -11,6 +11,10 @@ class FakeKeychain {
 
   final Map<String, String> values = {};
 
+  /// When set, every operation fails with this, as a keychain missing its
+  /// entitlement or a Linux box with no Secret Service would.
+  PlatformException? failure;
+
   static const _channel = MethodChannel(
     'plugins.it_nomads.com/flutter_secure_storage',
   );
@@ -28,6 +32,7 @@ class FakeKeychain {
   }
 
   Future<Object?> _handle(MethodCall call) async {
+    if (failure case final failure?) throw failure;
     final args = (call.arguments as Map?)?.cast<String, Object?>() ?? {};
     final key = args['key'] as String?;
     switch (call.method) {

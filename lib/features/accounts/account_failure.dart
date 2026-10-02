@@ -37,12 +37,41 @@ final class RevokedApiKey extends AccountFailure {
       'deleted in Immich. Remove the Account and add it again with a new key.';
 }
 
+/// The server URL cannot be understood.
+final class InvalidServerUrl extends AccountFailure {
+  const InvalidServerUrl(this.entered);
+
+  final String entered;
+
+  @override
+  String get message => entered.trim().isEmpty
+      ? 'Enter your Immich server address first.'
+      : '"$entered" is not an address this app can use. Something like '
+            'immich.example.com, or https://example.com/immich.';
+}
+
 /// No server has been configured yet.
 final class NoServerConfigured extends AccountFailure {
   const NoServerConfigured();
 
   @override
   String get message => 'Set your Immich server URL first.';
+}
+
+/// The OS keychain would not store or return a key.
+///
+/// Without it an Account cannot act, so the Account is not kept either: an
+/// Account the app cannot authenticate as is worse than no Account at all.
+final class KeychainUnavailable extends AccountFailure {
+  const KeychainUnavailable(this.cause);
+
+  final Object cause;
+
+  @override
+  String get message =>
+      'Your system keychain would not store the API key, so the Account was '
+      'not added. On Linux a Secret Service such as gnome-keyring or KeePassXC '
+      'must be running.';
 }
 
 /// Something the server or network did, passed through unchanged.

@@ -1,4 +1,5 @@
 import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_selector/core/db/app_database.dart';
 import 'package:immich_selector/core/immich/immich_client.dart';
@@ -71,6 +72,44 @@ void main() {
       await service.setServerUrl('  immich.example/  ');
 
       expect(await service.serverUrl(), 'https://immich.example/api');
+    });
+
+    test('an empty address is refused with something to do about it', () async {
+      await expectLater(
+        service.setServerUrl('   '),
+        throwsA(
+          isA<InvalidServerUrl>().having(
+            (f) => f.message,
+            'message',
+            contains('Enter your Immich server address'),
+          ),
+        ),
+      );
+      expect(transport.requests, isEmpty);
+    });
+
+    test('an address with a bad port is refused, not left to crash', () async {
+      await expectLater(
+        service.setServerUrl('immich.example.com:2283x'),
+        throwsA(isA<InvalidServerUrl>()),
+      );
+      expect(transport.requests, isEmpty);
+    });
+
+    test('a path on the server is kept', () async {
+      transport.stubJson('/server/version', supportedServer);
+
+      await service.setServerUrl('https://example.com/immich/');
+
+      expect(await service.serverUrl(), 'https://example.com/immich/api');
+    });
+
+    test('a port on the server is kept', () async {
+      transport.stubJson('/server/version', supportedServer);
+
+      await service.setServerUrl('immich.example:2283');
+
+      expect(await service.serverUrl(), 'https://immich.example:2283/api');
     });
 
     test('is not stored when the server is too old', () async {
@@ -245,6 +284,33 @@ void main() {
     });
   });
 
+  group('when the keychain refuses', () {
+    test('the Account is not added, and the reason is explained', () async {
+      await connect();
+      transport.stubJson('/users/me', michal);
+      keychain.failure = PlatformException(
+        code: '-34018',
+        message: 'A required entitlement is not present.',
+      );
+
+      await expectLater(
+        service.addAccount('secret'),
+        throwsA(
+          isA<KeychainUnavailable>().having(
+            (f) => f.message,
+            'message',
+            contains('not added'),
+          ),
+        ),
+      );
+      expect(
+        await service.accounts(),
+        isEmpty,
+        reason: 'an Account with no usable key is worse than no Account',
+      );
+    });
+  });
+
   group('renaming and removing', () {
     test('a label is used in place of the Immich name', () async {
       await connect();
@@ -268,6 +334,26 @@ void main() {
 
       expect((await service.accounts()).single.displayName, 'Michal');
     });
+
+    test(
+      'a key is never left behind when its Account cannot be removed',
+      () async {
+        await connect();
+        transport.stubJson('/users/me', michal);
+        final account = await service.addAccount('secret');
+        keychain.failure = PlatformException(code: 'boom');
+
+        await expectLater(
+          service.remove(account),
+          throwsA(isA<KeychainUnavailable>()),
+        );
+        expect(
+          (await service.accounts()).single.id,
+          'user-michal',
+          reason: 'the Account stays so the removal can be retried',
+        );
+      },
+    );
 
     test('removing an Account takes its key with it', () async {
       await connect();
