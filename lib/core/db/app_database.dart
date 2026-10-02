@@ -11,6 +11,10 @@ class Settings extends Table {
   /// The server's API root, or null before one has been set.
   TextColumn get serverUrl => text().nullable()();
 
+  /// The disk image cache's size budget in bytes, or null to use the
+  /// built-in default.
+  IntColumn get cacheBudgetBytes => integer().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -43,7 +47,16 @@ class AppDatabase extends _$AppDatabase {
     : super(executor ?? driftDatabase(name: 'immich_selector'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.addColumn(settings, settings.cacheBudgetBytes);
+      }
+    },
+  );
 
   Future<String?> serverUrl() async {
     final row = await select(settings).getSingleOrNull();
@@ -51,7 +64,22 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<void> setServerUrl(String? url) async {
-    await into(settings).insertOnConflictUpdate(Setting(id: 0, serverUrl: url));
+    final row = await select(settings).getSingleOrNull();
+    await into(settings).insertOnConflictUpdate(
+      Setting(id: 0, serverUrl: url, cacheBudgetBytes: row?.cacheBudgetBytes),
+    );
+  }
+
+  Future<int?> cacheBudgetBytes() async {
+    final row = await select(settings).getSingleOrNull();
+    return row?.cacheBudgetBytes;
+  }
+
+  Future<void> setCacheBudgetBytes(int? bytes) async {
+    final row = await select(settings).getSingleOrNull();
+    await into(settings).insertOnConflictUpdate(
+      Setting(id: 0, serverUrl: row?.serverUrl, cacheBudgetBytes: bytes),
+    );
   }
 
   Future<List<AccountRow>> allAccounts() => (select(

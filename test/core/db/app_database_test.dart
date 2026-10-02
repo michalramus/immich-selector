@@ -55,6 +55,37 @@ void main() {
     expect(all.single.name, 'Renamed upstream');
   });
 
+  test('has no cache budget until one is set', () async {
+    expect(await db.cacheBudgetBytes(), isNull);
+  });
+
+  test('stores and replaces the cache budget', () async {
+    await db.setCacheBudgetBytes(1024);
+    expect(await db.cacheBudgetBytes(), 1024);
+
+    await db.setCacheBudgetBytes(2048);
+    expect(await db.cacheBudgetBytes(), 2048);
+  });
+
+  test('setting the cache budget does not clear the server URL', () async {
+    await db.setServerUrl('https://immich.example/api');
+    await db.setCacheBudgetBytes(1024);
+
+    expect(await db.serverUrl(), 'https://immich.example/api');
+    expect(await db.cacheBudgetBytes(), 1024);
+  });
+
+  test('setting the server URL does not clear the cache budget', () async {
+    await db.setCacheBudgetBytes(1024);
+    await db.setServerUrl('https://immich.example/api');
+
+    expect(await db.cacheBudgetBytes(), 1024);
+  });
+
+  test('opens at the current schema version', () {
+    expect(db.schemaVersion, 2);
+  });
+
   test('has no column that could hold an API key', () {
     final columns = db.accounts.$columns.map((c) => c.name.toLowerCase());
     expect(columns, isNot(contains('apikey')));
