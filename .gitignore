@@ -1,0 +1,26 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+build/
+*.iml
+.flutter-plugins
+.flutter-plugins-dependencies
+pubspec.lock
+
+# fvm
+.fvm/versions/
+.fvm/flutter_sdk
+
+# macOS
+.DS_Store
+**/Pods/
+**/*.xcworkspace/xcuserdata/
+**/xcuserdata/
+
+# Generated
+*.g.dart
+*.freezed.dart
+
+# Local config / secrets
+.env
+*.local.json
