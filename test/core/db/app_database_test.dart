@@ -24,10 +24,7 @@ void main() {
     await db.upsertAccount(_account('a', addedAt: DateTime(2026, 1, 1)));
     await db.upsertAccount(_account('b', addedAt: DateTime(2026, 1, 2)));
 
-    expect(
-      (await db.allAccounts()).map((a) => a.id),
-      ['a', 'b'],
-    );
+    expect((await db.allAccounts()).map((a) => a.id), ['a', 'b']);
   });
 
   test('renames an Account without touching the name Immich reports', () async {

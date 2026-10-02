@@ -16,11 +16,7 @@ class FakeTransport implements HttpTransport {
   TransportRequest get lastRequest => requests.last;
 
   /// Serve [json] with [statusCode] for GETs of [path].
-  void stubJson(
-    String path,
-    Object json, {
-    int statusCode = 200,
-  }) {
+  void stubJson(String path, Object json, {int statusCode = 200}) {
     _byPath[path] = TransportResponse(
       statusCode: statusCode,
       body: jsonEncode(json),

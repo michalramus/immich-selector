@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:media_kit/media_kit.dart';
 
 import 'features/accounts/accounts_screen.dart';
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Video review needs libmpv up before any player is built.
+  MediaKit.ensureInitialized();
   runApp(const ProviderScope(child: ImmichSelectorApp()));
 }
 

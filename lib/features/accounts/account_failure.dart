@@ -33,8 +33,8 @@ final class RevokedApiKey extends AccountFailure {
 
   @override
   String get message =>
-      "The API key for $accountLabel no longer works. It was probably deleted "
-      'in Immich. Remove the Account and add it again with a new key.';
+      'The API key for $accountLabel no longer works. It was probably '
+      'deleted in Immich. Remove the Account and add it again with a new key.';
 }
 
 /// No server has been configured yet.

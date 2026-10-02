@@ -29,10 +29,9 @@ class ImmichClient {
 
   /// The server's version. Needs no API key.
   Future<ServerVersion> serverVersion() async {
-    final json = await _getJson(const TransportRequest(
-      method: 'GET',
-      path: '/server/version',
-    ));
+    final json = await _getJson(
+      const TransportRequest(method: 'GET', path: '/server/version'),
+    );
     return ServerVersion.fromJson(json);
   }
 
@@ -49,11 +48,13 @@ class ImmichClient {
   ///
   /// Throws [ApiKeyRejected] if the server refuses the key.
   Future<ImmichUser> currentUser({required String apiKey}) async {
-    final json = await _getJson(TransportRequest(
-      method: 'GET',
-      path: '/users/me',
-      headers: {_apiKeyHeader: apiKey},
-    ));
+    final json = await _getJson(
+      TransportRequest(
+        method: 'GET',
+        path: '/users/me',
+        headers: {_apiKeyHeader: apiKey},
+      ),
+    );
     return ImmichUser.fromJson(json);
   }
 

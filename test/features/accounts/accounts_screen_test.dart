@@ -99,20 +99,13 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Connect'));
     await tester.pumpAndSettle();
 
-    expect(
-      find.textContaining('Could not reach the server'),
-      findsOne,
-    );
+    expect(find.textContaining('Could not reach the server'), findsOne);
   });
 
   screenTest('a server too old is refused with its version named', (
     tester,
   ) async {
-    transport.stubJson('/server/version', {
-      'major': 3,
-      'minor': 1,
-      'patch': 0,
-    });
+    transport.stubJson('/server/version', {'major': 3, 'minor': 1, 'patch': 0});
 
     await tester.enterText(
       find.widgetWithText(TextField, 'Immich server URL'),

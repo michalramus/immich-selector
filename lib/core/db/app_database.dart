@@ -51,25 +51,24 @@ class AppDatabase extends _$AppDatabase {
   }
 
   Future<void> setServerUrl(String? url) async {
-    await into(settings).insertOnConflictUpdate(
-      Setting(id: 0, serverUrl: url),
-    );
+    await into(settings).insertOnConflictUpdate(Setting(id: 0, serverUrl: url));
   }
 
-  Future<List<AccountRow>> allAccounts() =>
-      (select(accounts)..orderBy([(a) => OrderingTerm(expression: a.addedAt)]))
-          .get();
+  Future<List<AccountRow>> allAccounts() => (select(
+    accounts,
+  )..orderBy([(a) => OrderingTerm(expression: a.addedAt)])).get();
 
-  Stream<List<AccountRow>> watchAccounts() =>
-      (select(accounts)..orderBy([(a) => OrderingTerm(expression: a.addedAt)]))
-          .watch();
+  Stream<List<AccountRow>> watchAccounts() => (select(
+    accounts,
+  )..orderBy([(a) => OrderingTerm(expression: a.addedAt)])).watch();
 
   Future<void> upsertAccount(AccountRow account) =>
       into(accounts).insertOnConflictUpdate(account);
 
   Future<void> renameAccount(String id, String? label) =>
-      (update(accounts)..where((a) => a.id.equals(id)))
-          .write(AccountsCompanion(label: Value(label)));
+      (update(accounts)..where((a) => a.id.equals(id))).write(
+        AccountsCompanion(label: Value(label)),
+      );
 
   Future<void> deleteAccount(String id) =>
       (delete(accounts)..where((a) => a.id.equals(id))).go();

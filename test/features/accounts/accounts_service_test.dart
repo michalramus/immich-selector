@@ -187,10 +187,10 @@ void main() {
       transport.stubJson('/users/me', partner);
       await service.addAccount('secret-2');
 
-      expect(
-        (await service.accounts()).map((a) => a.name),
-        ['Michal', 'Partner'],
-      );
+      expect((await service.accounts()).map((a) => a.name), [
+        'Michal',
+        'Partner',
+      ]);
       expect(await service.apiKeyFor('user-michal'), 'secret-1');
       expect(await service.apiKeyFor('user-partner'), 'secret-2');
     });
