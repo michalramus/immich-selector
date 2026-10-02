@@ -1,0 +1,105 @@
+/// One contributor to an Album: an Owner and how many Assets they gave it.
+///
+/// `hasAccount` is what drives the locked-Owner warning — an Album the
+/// Reviewer can see but cannot fully clear out, because this app holds no key
+/// for one of its contributors.
+class AlbumOwner {
+  const AlbumOwner({
+    required this.id,
+    required this.displayName,
+    required this.assetCount,
+    required this.hasAccount,
+  });
+
+  /// The Immich user id. Also what an Asset's Owner is matched against.
+  final String id;
+
+  final String displayName;
+  final int assetCount;
+  final bool hasAccount;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AlbumOwner &&
+      other.id == id &&
+      other.displayName == displayName &&
+      other.assetCount == assetCount &&
+      other.hasAccount == hasAccount;
+
+  @override
+  int get hashCode => Object.hash(id, displayName, assetCount, hasAccount);
+
+  @override
+  String toString() => 'AlbumOwner($displayName: $assetCount)';
+}
+
+/// An Immich Album as this app's Album browser shows it: metadata and a
+/// per-Owner breakdown, no Assets yet — those are fetched when a Review
+/// Session actually starts.
+class Album {
+  const Album({
+    required this.id,
+    required this.name,
+    required this.assetCount,
+    required this.viewingAccountId,
+    required this.owners,
+    this.startDate,
+    this.endDate,
+  });
+
+  final String id;
+  final String name;
+  final int assetCount;
+
+  final DateTime? startDate;
+  final DateTime? endDate;
+
+  /// The configured Account whose key is used to read this Album for the
+  /// rest of a Review Session.
+  ///
+  /// Any member of a shared Album can see every Asset in it regardless of who
+  /// owns which, so one Account's key is enough — this is simply the first
+  /// configured Account that reported seeing this Album.
+  final String viewingAccountId;
+
+  /// Every contributing Owner, owner first.
+  final List<AlbumOwner> owners;
+
+  /// Whether this Album holds an Asset from an Owner with no configured
+  /// Account — the Reviewer needs to know this before spending an hour
+  /// reviewing something they cannot fully clear out.
+  bool get hasLockedOwner => owners.any((owner) => !owner.hasAccount);
+
+  @override
+  bool operator ==(Object other) =>
+      other is Album &&
+      other.id == id &&
+      other.name == name &&
+      other.assetCount == assetCount &&
+      other.startDate == startDate &&
+      other.endDate == endDate &&
+      other.viewingAccountId == viewingAccountId &&
+      _listEquals(other.owners, owners);
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    name,
+    assetCount,
+    startDate,
+    endDate,
+    viewingAccountId,
+    Object.hashAll(owners),
+  );
+
+  @override
+  String toString() => 'Album($name, $assetCount assets)';
+}
+
+bool _listEquals(List<Object?> a, List<Object?> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
