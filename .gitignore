@@ -7,8 +7,11 @@ build/
 .flutter-plugins-dependencies
 
 # fvm
-.fvm/versions/
-.fvm/flutter_sdk
+.fvm/
+
+# IDE
+.idea/
+.vscode/
 
 # macOS
 .DS_Store
