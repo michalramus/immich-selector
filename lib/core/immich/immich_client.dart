@@ -11,8 +11,7 @@ import 'transport.dart';
 /// single testing seam. Authentication is the `x-api-key` header: Immich has no
 /// query-parameter form, so a key is never visible in a URL or a server log.
 class ImmichClient {
-  ImmichClient({required this.baseUrl, required HttpTransport transport})
-    : _transport = transport;
+  ImmichClient({required this.baseUrl, required this.transport});
 
   /// The oldest Immich this app will work against.
   ///
@@ -24,7 +23,9 @@ class ImmichClient {
   static const _apiKeyHeader = 'x-api-key';
 
   final Uri baseUrl;
-  final HttpTransport _transport;
+
+  /// The seam every call travels through.
+  final HttpTransport transport;
 
   /// The server's version. Needs no API key.
   Future<ServerVersion> serverVersion() async {
@@ -59,7 +60,7 @@ class ImmichClient {
   Future<Map<String, Object?>> _getJson(TransportRequest request) async {
     final TransportResponse response;
     try {
-      response = await _transport.send(request);
+      response = await transport.send(request);
     } on TransportUnreachable catch (e) {
       throw ServerUnreachable(e.cause);
     }
