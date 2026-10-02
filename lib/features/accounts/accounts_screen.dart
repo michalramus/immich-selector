@@ -19,6 +19,10 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
   final _serverController = TextEditingController();
   final _keyController = TextEditingController();
 
+  /// One controller reused by the rename dialog. Disposing a per-dialog
+  /// controller would race the dialog's own dismissal animation.
+  final _renameController = TextEditingController();
+
   ServerVersion? _connectedVersion;
   String? _serverError;
   String? _keyError;
@@ -36,6 +40,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
   void dispose() {
     _serverController.dispose();
     _keyController.dispose();
+    _renameController.dispose();
     super.dispose();
   }
 
@@ -53,6 +58,9 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
       if (mounted) setState(() => _connectedVersion = version);
     } on AccountFailure catch (failure) {
       if (mounted) setState(() => _serverError = failure.message);
+    } catch (error) {
+      // Never leave the button simply re-enabling with nothing said.
+      if (mounted) setState(() => _serverError = _unexpected(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -68,13 +76,20 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
       if (mounted) _keyController.clear();
     } on AccountFailure catch (failure) {
       if (mounted) setState(() => _keyError = failure.message);
+    } catch (error) {
+      if (mounted) setState(() => _keyError = _unexpected(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
+  String _unexpected(Object error) =>
+      'Something went wrong and the app could not explain it: $error';
+
   Future<void> _rename(Account account) async {
-    final controller = TextEditingController(text: account.label ?? '');
+    _renameController.text = account.label ?? '';
+    final controller = _renameController;
+
     final label = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
@@ -100,7 +115,12 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
         ],
       ),
     );
-    if (label != null) await _service.rename(account, label);
+    if (label == null) return;
+    try {
+      await _service.rename(account, label);
+    } catch (error) {
+      if (mounted) setState(() => _keyError = _unexpected(error));
+    }
   }
 
   Future<void> _remove(Account account) async {
@@ -124,7 +144,14 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
         ],
       ),
     );
-    if (confirmed ?? false) await _service.remove(account);
+    if (!(confirmed ?? false)) return;
+    try {
+      await _service.remove(account);
+    } on AccountFailure catch (failure) {
+      if (mounted) setState(() => _keyError = failure.message);
+    } catch (error) {
+      if (mounted) setState(() => _keyError = _unexpected(error));
+    }
   }
 
   @override
