@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/cache/cache_providers.dart';
 import '../../core/immich/server_version.dart';
 import 'account.dart';
 import 'account_failure.dart';
@@ -18,6 +19,7 @@ class AccountsScreen extends ConsumerStatefulWidget {
 class _AccountsScreenState extends ConsumerState<AccountsScreen> {
   final _serverController = TextEditingController();
   final _keyController = TextEditingController();
+  final _cacheController = TextEditingController();
 
   /// One controller reused by the rename dialog. Disposing a per-dialog
   /// controller would race the dialog's own dismissal animation.
@@ -26,6 +28,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
   ServerVersion? _connectedVersion;
   String? _serverError;
   String? _keyError;
+  String? _cacheError;
   bool _busy = false;
 
   @override
@@ -34,12 +37,16 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
     ref.read(serverUrlProvider.future).then((url) {
       if (url != null && mounted) _serverController.text = url;
     });
+    ref.read(cacheBudgetBytesProvider.future).then((bytes) {
+      if (mounted) _cacheController.text = _formatGb(bytes ?? defaultCacheBudgetBytes);
+    });
   }
 
   @override
   void dispose() {
     _serverController.dispose();
     _keyController.dispose();
+    _cacheController.dispose();
     _renameController.dispose();
     super.dispose();
   }
@@ -85,6 +92,33 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
 
   String _unexpected(Object error) =>
       'Something went wrong and the app could not explain it: $error';
+
+  String _formatGb(int bytes) => (bytes / (1024 * 1024 * 1024)).toStringAsFixed(1);
+
+  Future<void> _saveCacheBudget() async {
+    final gb = double.tryParse(_cacheController.text.trim());
+    if (gb == null || gb <= 0) {
+      setState(() => _cacheError = 'Enter a cache size in GB greater than zero.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _cacheError = null;
+    });
+    try {
+      final bytes = (gb * 1024 * 1024 * 1024).round();
+      await ref.read(appDatabaseProvider).setCacheBudgetBytes(bytes);
+      ref.invalidate(cacheBudgetBytesProvider);
+      // The running cache keeps its old budget until it's next built; no
+      // active Review Session exists on this screen to disrupt by rebuilding
+      // it now.
+      ref.invalidate(diskImageCacheProvider);
+    } catch (error) {
+      if (mounted) setState(() => _cacheError = _unexpected(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   Future<void> _rename(Account account) async {
     _renameController.text = account.label ?? '';
@@ -230,6 +264,25 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
               ),
               if (_keyError case final error?)
                 _error(error, key: const Key('key-error')),
+              const SizedBox(height: 32),
+              _section('Cache'),
+              TextField(
+                controller: _cacheController,
+                decoration: const InputDecoration(
+                  labelText: 'Cache size (GB)',
+                  helperText:
+                      'Oldest cached thumbnails and previews are evicted first',
+                ),
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                onSubmitted: (_) => _busy ? null : _saveCacheBudget(),
+              ),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: _busy ? null : _saveCacheBudget,
+                child: const Text('Save'),
+              ),
+              if (_cacheError case final error?)
+                _error(error, key: const Key('cache-error')),
             ],
           ),
         ),

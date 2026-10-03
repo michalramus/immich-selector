@@ -21,3 +21,11 @@ Future<DiskImageCache> diskImageCache(Ref ref) async {
     budgetBytes: budget,
   );
 }
+
+/// The Reviewer's configured cache budget, or null to use
+/// [defaultCacheBudgetBytes]. Read by the settings screen, separately from
+/// [diskImageCacheProvider] itself so showing the current value never has to
+/// touch the filesystem.
+@riverpod
+Future<int?> cacheBudgetBytes(Ref ref) =>
+    ref.watch(appDatabaseProvider).cacheBudgetBytes();

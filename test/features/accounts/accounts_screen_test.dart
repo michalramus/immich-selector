@@ -54,7 +54,12 @@ void main() {
     testWidgets(description, (tester) async {
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [accountsServiceProvider.overrideWithValue(service)],
+          overrides: [
+            accountsServiceProvider.overrideWithValue(service),
+            // cacheBudgetBytesProvider reads the database directly, not
+            // through AccountsService, so it needs the same `db` too.
+            appDatabaseProvider.overrideWithValue(db),
+          ],
           child: const MaterialApp(home: AccountsScreen()),
         ),
       );
@@ -195,5 +200,51 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Michal'), findsNothing);
+  });
+
+  screenTest('shows the default cache size when none is set', (tester) async {
+    expect(
+      find.widgetWithText(TextField, 'Cache size (GB)'),
+      findsOne,
+    );
+    final field = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'Cache size (GB)'),
+    );
+    expect(field.controller!.text, '2.0');
+  });
+
+  // The Cache section sits below the fold; ListView only builds the children
+  // it needs to lay out, so the "Save" button isn't in the Element tree
+  // until something scrolls it into range.
+  Future<void> scrollCacheSectionIntoView(WidgetTester tester) async {
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+  }
+
+  screenTest('a cache size can be changed and is persisted', (tester) async {
+    await scrollCacheSectionIntoView(tester);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Cache size (GB)'),
+      '5',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+
+    expect(await db.cacheBudgetBytes(), 5 * 1024 * 1024 * 1024);
+  });
+
+  screenTest('an invalid cache size is rejected with no change saved', (
+    tester,
+  ) async {
+    await scrollCacheSectionIntoView(tester);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Cache size (GB)'),
+      'not a number',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('cache-error')), findsOne);
+    expect(await db.cacheBudgetBytes(), isNull);
   });
 }
