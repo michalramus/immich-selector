@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/date_format.dart';
 import '../review/review_screen.dart';
 import 'album.dart';
 import 'sources_providers.dart';
@@ -97,12 +98,8 @@ class _AlbumCard extends StatelessWidget {
     final start = album.startDate;
     final end = album.endDate;
     if (start == null && end == null) return 'no dated Assets';
-    if (start == null) return 'until ${_formatDate(end!)}';
-    if (end == null) return 'from ${_formatDate(start)}';
-    return '${_formatDate(start)} – ${_formatDate(end)}';
+    if (start == null) return 'until ${formatDate(end!)}';
+    if (end == null) return 'from ${formatDate(start)}';
+    return '${formatDate(start)} – ${formatDate(end)}';
   }
-
-  String _formatDate(DateTime date) =>
-      '${date.year}-${date.month.toString().padLeft(2, '0')}-'
-      '${date.day.toString().padLeft(2, '0')}';
 }

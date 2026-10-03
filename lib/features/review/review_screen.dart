@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/date_format.dart';
 import '../sources/album.dart';
 import 'image_providers.dart';
 import 'review_session_controller.dart';
@@ -128,7 +129,7 @@ class _Metadata extends StatelessWidget {
 
     final pieces = [
       entry.filename,
-      _formatDate(entry.capturedAt),
+      formatDate(entry.capturedAt),
       ownerLabel,
       ?entry.cameraLabel,
     ];
@@ -138,25 +139,84 @@ class _Metadata extends StatelessWidget {
       child: Wrap(spacing: 16, children: pieces.map(Text.new).toList()),
     );
   }
-
-  String _formatDate(DateTime date) =>
-      '${date.year}-${date.month.toString().padLeft(2, '0')}-'
-      '${date.day.toString().padLeft(2, '0')}';
 }
 
-class _Filmstrip extends ConsumerWidget {
+class _Filmstrip extends ConsumerStatefulWidget {
   const _Filmstrip({required this.album, required this.state});
 
   final Album album;
   final ReviewSessionState state;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final window = state.filmstripWindow(ReviewScreen._filmstripRadius);
-    final currentId = state.current.assetId;
+  ConsumerState<_Filmstrip> createState() => _FilmstripState();
+}
+
+class _FilmstripState extends ConsumerState<_Filmstrip> {
+  // Matches each tile's `width: 96` plus its `margin: EdgeInsets.all(4)` on
+  // both sides, so scroll-offset math below can work in whole tiles.
+  static const _tileExtent = 104.0;
+
+  final _controller = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _scrollToCurrent(animate: false),
+    );
+  }
+
+  @override
+  void didUpdateWidget(_Filmstrip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.state.currentIndex != widget.state.currentIndex) {
+      _scrollToCurrent();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  /// Centres the current entry in the viewport.
+  ///
+  /// Without this, a held arrow key moves `currentIndex` well past whatever
+  /// the filmstrip happened to be scrolled to on first build, leaving the
+  /// Asset the Reviewer is actually looking at off-screen.
+  void _scrollToCurrent({bool animate = true}) {
+    if (!_controller.hasClients) return;
+    final window = widget.state.filmstripWindow(ReviewScreen._filmstripRadius);
+    final currentId = widget.state.current.assetId;
+    final localIndex = window.indexWhere((e) => e.assetId == currentId);
+    if (localIndex < 0) return;
+
+    final viewport = _controller.position.viewportDimension;
+    final target = (localIndex * _tileExtent) - (viewport - _tileExtent) / 2;
+    final clamped = target.clamp(0.0, _controller.position.maxScrollExtent);
+
+    if (animate) {
+      _controller.animateTo(
+        clamped,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
+    } else {
+      _controller.jumpTo(clamped);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final window = widget.state.filmstripWindow(ReviewScreen._filmstripRadius);
+    final currentId = widget.state.current.assetId;
+    final album = widget.album;
 
     return ListView.builder(
+      controller: _controller,
       scrollDirection: Axis.horizontal,
+      itemExtent: _tileExtent,
       // Bounded to the window, not the whole Review Set, so a Set of tens of
       // thousands of Assets never builds more than a few dozen tiles.
       itemCount: window.length,
