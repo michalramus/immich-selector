@@ -1,0 +1,108 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../review/review_screen.dart';
+import 'album.dart';
+import 'sources_providers.dart';
+
+/// Browsing the Albums the configured Accounts can see, and starting a
+/// Review Session over one.
+class AlbumBrowserScreen extends ConsumerWidget {
+  const AlbumBrowserScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final albums = ref.watch(albumListProvider);
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Albums')),
+      body: switch (albums) {
+        AsyncError(:final error) => Center(child: Text('$error')),
+        AsyncData(:final value) when value.isEmpty => const Center(
+          child: Text('No Albums found.'),
+        ),
+        AsyncData(:final value) => ListView.builder(
+          padding: const EdgeInsets.all(16),
+          itemCount: value.length,
+          itemBuilder: (context, index) => _AlbumCard(album: value[index]),
+        ),
+        _ => const Center(child: CircularProgressIndicator()),
+      },
+    );
+  }
+}
+
+class _AlbumCard extends StatelessWidget {
+  const _AlbumCard({required this.album});
+
+  final Album album;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    margin: const EdgeInsets.only(bottom: 12),
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(album.name, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text('${album.assetCount} Assets · ${_dateRange(album)}'),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: album.owners
+                .map(
+                  (owner) => Chip(
+                    avatar: owner.hasAccount
+                        ? null
+                        : const Icon(Icons.lock_outline, size: 16),
+                    label: Text('${owner.displayName} (${owner.assetCount})'),
+                  ),
+                )
+                .toList(),
+          ),
+          // Unmissable, not a hover-only tooltip: the Reviewer needs to see
+          // this before starting a Session, not discover it mid-review.
+          if (album.hasLockedOwner)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                'Missing an Account for: '
+                '${album.owners.where((o) => !o.hasAccount).map((o) => o.displayName).join(', ')}. '
+                'Their Assets can be reviewed but never deleted.',
+                key: const Key('locked-owner-warning'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => ReviewScreen(album: album),
+                ),
+              ),
+              child: const Text('Start Review'),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  String _dateRange(Album album) {
+    final start = album.startDate;
+    final end = album.endDate;
+    if (start == null && end == null) return 'no dated Assets';
+    if (start == null) return 'until ${_formatDate(end!)}';
+    if (end == null) return 'from ${_formatDate(start)}';
+    return '${_formatDate(start)} – ${_formatDate(end)}';
+  }
+
+  String _formatDate(DateTime date) =>
+      '${date.year}-${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+}

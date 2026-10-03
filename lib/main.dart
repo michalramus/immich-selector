@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'features/accounts/accounts_screen.dart';
+import 'features/sources/album_browser_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,6 +26,50 @@ class ImmichSelectorApp extends StatelessWidget {
       colorSchemeSeed: Colors.indigo,
       brightness: Brightness.dark,
     ),
-    home: const AccountsScreen(),
+    home: const _HomeShell(),
+  );
+}
+
+/// Switches between Accounts (settings) and the Album browser.
+///
+/// No router: the app has exactly two top-level destinations, so a plain
+/// index-switched body is simpler than wiring one up for its own sake.
+class _HomeShell extends StatefulWidget {
+  const _HomeShell();
+
+  @override
+  State<_HomeShell> createState() => _HomeShellState();
+}
+
+class _HomeShellState extends State<_HomeShell> {
+  int _index = 0;
+
+  static const _destinations = [
+    NavigationRailDestination(
+      icon: Icon(Icons.manage_accounts_outlined),
+      label: Text('Accounts'),
+    ),
+    NavigationRailDestination(
+      icon: Icon(Icons.photo_album_outlined),
+      label: Text('Albums'),
+    ),
+  ];
+
+  static const _screens = [AccountsScreen(), AlbumBrowserScreen()];
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: Row(
+      children: [
+        NavigationRail(
+          selectedIndex: _index,
+          labelType: NavigationRailLabelType.all,
+          onDestinationSelected: (index) => setState(() => _index = index),
+          destinations: _destinations,
+        ),
+        const VerticalDivider(width: 1),
+        Expanded(child: _screens[_index]),
+      ],
+    ),
   );
 }
