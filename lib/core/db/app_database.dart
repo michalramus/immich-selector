@@ -63,24 +63,22 @@ class AppDatabase extends _$AppDatabase {
     return row?.serverUrl;
   }
 
-  Future<void> setServerUrl(String? url) async {
-    final row = await select(settings).getSingleOrNull();
-    await into(settings).insertOnConflictUpdate(
-      Setting(id: 0, serverUrl: url, cacheBudgetBytes: row?.cacheBudgetBytes),
-    );
-  }
+  // A plain Companion with only `serverUrl`/`cacheBudgetBytes` set leaves the
+  // other column untouched on conflict - no read-modify-write, so two of
+  // these racing never lets one clobber the other's just-written value.
+  Future<void> setServerUrl(String? url) => into(settings).insertOnConflictUpdate(
+    SettingsCompanion(id: const Value(0), serverUrl: Value(url)),
+  );
 
   Future<int?> cacheBudgetBytes() async {
     final row = await select(settings).getSingleOrNull();
     return row?.cacheBudgetBytes;
   }
 
-  Future<void> setCacheBudgetBytes(int? bytes) async {
-    final row = await select(settings).getSingleOrNull();
-    await into(settings).insertOnConflictUpdate(
-      Setting(id: 0, serverUrl: row?.serverUrl, cacheBudgetBytes: bytes),
-    );
-  }
+  Future<void> setCacheBudgetBytes(int? bytes) =>
+      into(settings).insertOnConflictUpdate(
+        SettingsCompanion(id: const Value(0), cacheBudgetBytes: Value(bytes)),
+      );
 
   Future<List<AccountRow>> allAccounts() => (select(
     accounts,
