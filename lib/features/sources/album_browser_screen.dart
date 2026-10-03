@@ -8,27 +8,94 @@ import 'sources_providers.dart';
 
 /// Browsing the Albums the configured Accounts can see, and starting a
 /// Review Session over one.
-class AlbumBrowserScreen extends ConsumerWidget {
+class AlbumBrowserScreen extends ConsumerStatefulWidget {
   const AlbumBrowserScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AlbumBrowserScreen> createState() => _AlbumBrowserScreenState();
+}
+
+class _AlbumBrowserScreenState extends ConsumerState<AlbumBrowserScreen> {
+  final _searchController = TextEditingController();
+  bool _searching = false;
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _startSearch() => setState(() => _searching = true);
+
+  void _stopSearch() => setState(() {
+    _searching = false;
+    _query = '';
+    _searchController.clear();
+  });
+
+  @override
+  Widget build(BuildContext context) {
     final albums = ref.watch(albumListProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Albums')),
+      appBar: AppBar(
+        title: _searching
+            ? TextField(
+                key: const Key('album-search-field'),
+                controller: _searchController,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  hintText: 'Search Albums',
+                  border: InputBorder.none,
+                ),
+                onChanged: (value) => setState(() => _query = value),
+              )
+            : const Text('Albums'),
+        actions: [
+          IconButton(
+            key: Key(_searching ? 'album-search-close' : 'album-search-open'),
+            icon: Icon(_searching ? Icons.close : Icons.search),
+            tooltip: _searching ? 'Close search' : 'Search Albums',
+            onPressed: _searching ? _stopSearch : _startSearch,
+          ),
+        ],
+      ),
       body: switch (albums) {
         AsyncError(:final error) => Center(child: Text('$error')),
-        AsyncData(:final value) when value.isEmpty => const Center(
-          child: Text('No Albums found.'),
-        ),
-        AsyncData(:final value) => ListView.builder(
-          padding: const EdgeInsets.all(16),
-          itemCount: value.length,
-          itemBuilder: (context, index) => _AlbumCard(album: value[index]),
-        ),
+        AsyncData(:final value) => _AlbumList(albums: value, query: _query),
         _ => const Center(child: CircularProgressIndicator()),
       },
+    );
+  }
+}
+
+class _AlbumList extends StatelessWidget {
+  const _AlbumList({required this.albums, required this.query});
+
+  final List<Album> albums;
+  final String query;
+
+  @override
+  Widget build(BuildContext context) {
+    final trimmed = query.trim().toLowerCase();
+    final filtered = trimmed.isEmpty
+        ? albums
+        : albums
+              .where((album) => album.name.toLowerCase().contains(trimmed))
+              .toList();
+
+    if (albums.isEmpty) {
+      return const Center(child: Text('No Albums found.'));
+    }
+    if (filtered.isEmpty) {
+      return Center(child: Text('No Albums match "$query".'));
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: filtered.length,
+      itemBuilder: (context, index) => _AlbumCard(album: filtered[index]),
     );
   }
 }

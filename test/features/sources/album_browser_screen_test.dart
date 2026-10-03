@@ -157,4 +157,69 @@ void main() {
 
     expect(find.byType(ReviewScreen), findsOne);
   });
+
+  testWidgets('search filters Albums by name, close restores the full list', (
+    tester,
+  ) async {
+    final container = await setUpAccount();
+    transport.stubJson('/albums', [
+      albumJson(
+        id: 'album-1',
+        name: 'Summer Trip',
+        assetCount: 5,
+        shared: false,
+        members: [michalUser],
+      ),
+      albumJson(
+        id: 'album-2',
+        name: 'Family Reunion',
+        assetCount: 10,
+        shared: false,
+        members: [michalUser],
+      ),
+    ]);
+
+    await pumpBrowser(tester, container);
+    expect(find.text('Summer Trip'), findsOne);
+    expect(find.text('Family Reunion'), findsOne);
+
+    await tester.tap(find.byKey(const Key('album-search-open')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('album-search-field')), 'reun');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Summer Trip'), findsNothing);
+    expect(find.text('Family Reunion'), findsOne);
+
+    await tester.tap(find.byKey(const Key('album-search-close')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Summer Trip'), findsOne);
+    expect(find.text('Family Reunion'), findsOne);
+  });
+
+  testWidgets('a search with no matches says so', (tester) async {
+    final container = await setUpAccount();
+    transport.stubJson('/albums', [
+      albumJson(
+        id: 'album-1',
+        name: 'Summer Trip',
+        assetCount: 5,
+        shared: false,
+        members: [michalUser],
+      ),
+    ]);
+
+    await pumpBrowser(tester, container);
+    await tester.tap(find.byKey(const Key('album-search-open')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('album-search-field')),
+      'nothing matches this',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Summer Trip'), findsNothing);
+    expect(find.textContaining('No Albums match'), findsOne);
+  });
 }
