@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../core/cache/cache_providers.dart';
+import '../../core/immich/immich_asset.dart';
 import '../../core/immich/immich_client.dart';
 import '../accounts/accounts_providers.dart';
 import '../sources/album.dart';
@@ -95,9 +96,20 @@ class ReviewSession extends _$ReviewSession {
     _apiKey = apiKey;
     _client = ref.watch(immichClientFactoryProvider)(Uri.parse(serverUrl));
 
-    final detail = await _client.albumDetail(apiKey: _apiKey, albumId: album.id);
+    final assets = <ImmichAsset>[];
+    String? cursor;
+    do {
+      final page = await _client.searchAlbumAssets(
+        apiKey: _apiKey,
+        albumId: album.id,
+        cursor: cursor,
+      );
+      assets.addAll(page.assets);
+      cursor = page.nextCursor;
+    } while (cursor != null);
+
     final reviewSet = await buildReviewSet(
-      detail,
+      assets,
       fetchStack: (stackId) => _client.stack(apiKey: _apiKey, stackId: stackId),
     );
 

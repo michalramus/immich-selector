@@ -78,18 +78,22 @@ void main() {
     'exifInfo': ?exifInfo,
   };
 
-  Album stubAlbum(int count, {String albumId = 'album-1'}) {
-    transport.stubJson('/albums/$albumId', {
-      'id': albumId,
-      'albumName': 'Test Album',
-      'assetCount': count,
-      'owner': michalUser,
-      'shared': false,
-      'albumUsers': [
-        {'user': michalUser, 'role': 'editor'},
-      ],
-      'assets': List.generate(count, assetJson),
+  /// The Album's Assets come from the metadata-search endpoint, not
+  /// `/albums/{id}` - that carries no `assets` field.
+  void stubSearch(List<Map<String, Object?>> assets) {
+    transport.stubJson('/search/metadata', {
+      'assets': {
+        'items': assets,
+        'count': assets.length,
+        'total': assets.length,
+        'nextCursor': null,
+      },
+      'albums': {'items': <Object?>[], 'count': 0, 'total': 0},
     });
+  }
+
+  Album stubAlbum(int count, {String albumId = 'album-1'}) {
+    stubSearch(List.generate(count, assetJson));
     for (var i = 0; i < count; i++) {
       transport.stubBytes('/assets/asset-$i/thumbnail', _onePixelPng);
     }
@@ -162,19 +166,7 @@ void main() {
 
   testWidgets('shows a camera label when Immich reports one', (tester) async {
     final container = await buildContainer();
-    transport.stubJson('/albums/album-1', {
-      'id': 'album-1',
-      'albumName': 'Test Album',
-      'assetCount': 1,
-      'owner': michalUser,
-      'shared': false,
-      'albumUsers': [
-        {'user': michalUser, 'role': 'editor'},
-      ],
-      'assets': [
-        assetJson(0, exifInfo: {'make': 'Canon', 'model': 'EOS R5'}),
-      ],
-    });
+    stubSearch([assetJson(0, exifInfo: {'make': 'Canon', 'model': 'EOS R5'})]);
     transport.stubBytes('/assets/asset-0/thumbnail', _onePixelPng);
     const album = Album(
       id: 'album-1',
@@ -208,17 +200,7 @@ void main() {
 
   testWidgets('a Stacked entry shows its badge', (tester) async {
     final container = await buildContainer();
-    transport.stubJson('/albums/album-1', {
-      'id': 'album-1',
-      'albumName': 'Test Album',
-      'assetCount': 1,
-      'owner': michalUser,
-      'shared': false,
-      'albumUsers': [
-        {'user': michalUser, 'role': 'editor'},
-      ],
-      'assets': [assetJson(0, stack: {'id': 'stack-1'})],
-    });
+    stubSearch([assetJson(0, stack: {'id': 'stack-1'})]);
     transport.stubJson('/stacks/stack-1', {
       'id': 'stack-1',
       'primaryAssetId': 'asset-0',

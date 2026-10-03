@@ -71,18 +71,18 @@ void main() {
     'type': 'IMAGE',
   };
 
-  /// A non-shared Album of [count] unstacked Assets, chronological by index.
+  /// A non-shared Album of [count] unstacked Assets, chronological by index,
+  /// served in one page from the metadata-search endpoint - the only place
+  /// `GET /albums/{id}` doesn't carry an `assets` field.
   Album stubAlbum(int count, {String albumId = 'album-1'}) {
-    transport.stubJson('/albums/$albumId', {
-      'id': albumId,
-      'albumName': 'Test Album',
-      'assetCount': count,
-      'owner': michalUser,
-      'shared': false,
-      'albumUsers': [
-        {'user': michalUser, 'role': 'editor'},
-      ],
-      'assets': List.generate(count, assetJson),
+    transport.stubJson('/search/metadata', {
+      'assets': {
+        'items': List.generate(count, assetJson),
+        'count': count,
+        'total': count,
+        'nextCursor': null,
+      },
+      'albums': {'items': <Object?>[], 'count': 0, 'total': 0},
     });
     return Album(
       id: albumId,

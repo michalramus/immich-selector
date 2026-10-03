@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:immich_selector/core/immich/album.dart';
 import 'package:immich_selector/core/immich/immich_asset.dart';
 import 'package:immich_selector/core/immich/immich_client.dart';
 import 'package:immich_selector/core/immich/stack.dart';
@@ -29,27 +28,11 @@ ImmichAsset _asset(
   stackId: stackId,
 );
 
-ImmichAlbumDetail _album(
-  List<ImmichAsset> assets, {
-  String id = 'album-1',
-  String name = 'Album',
-}) => ImmichAlbumDetail(
-  summary: ImmichAlbumSummary(
-    id: id,
-    name: name,
-    assetCount: assets.length,
-    ownerId: 'user-michal',
-    shared: false,
-    members: const [],
-  ),
-  assets: assets,
-);
-
 void main() {
   group('buildReviewSet', () {
     test('an empty Album builds an empty Review Set', () async {
       final set = await buildReviewSet(
-        _album(const []),
+        const [],
         fetchStack: (_) async => throw UnimplementedError(),
       );
 
@@ -58,7 +41,7 @@ void main() {
 
     test('an unstacked Asset is a single unstacked entry', () async {
       final set = await buildReviewSet(
-        _album([_asset('asset-1')]),
+        [_asset('asset-1')],
         fetchStack: (_) async => throw UnimplementedError(),
       );
 
@@ -77,7 +60,7 @@ void main() {
       );
 
       final set = await buildReviewSet(
-        _album([_asset('asset-primary', stackId: 'stack-1')]),
+        [_asset('asset-primary', stackId: 'stack-1')],
         fetchStack: (id) async {
           expect(id, 'stack-1');
           return stack;
@@ -94,10 +77,10 @@ void main() {
 
     test('a top-level live photo motion part never appears as an entry', () async {
       final set = await buildReviewSet(
-        _album([
+        [
           _asset('still', livePhotoVideoId: 'motion'),
           _asset('motion', type: AssetType.video),
-        ]),
+        ],
         fetchStack: (_) async => throw UnimplementedError(),
       );
 
@@ -116,7 +99,7 @@ void main() {
       );
 
       final set = await buildReviewSet(
-        _album([_asset('still', stackId: 'stack-1')]),
+        [_asset('still', stackId: 'stack-1')],
         fetchStack: (_) async => stack,
       );
 
@@ -134,11 +117,11 @@ void main() {
       );
 
       final set = await buildReviewSet(
-        _album([
+        [
           _asset('late', capturedAt: '2020-12-01T00:00:00.000Z'),
           _asset('burst-1', stackId: 'stack-1'),
           _asset('early', capturedAt: '2020-01-01T00:00:00.000Z'),
-        ]),
+        ],
         fetchStack: (_) async => stack,
       );
 
@@ -160,7 +143,7 @@ void main() {
       );
 
       await buildReviewSet(
-        _album(stacked),
+        stacked,
         fetchStack: (id) async {
           inFlight++;
           maxInFlight = maxInFlight < inFlight ? inFlight : maxInFlight;
@@ -182,9 +165,7 @@ void main() {
     group('cameraLabel', () {
       test('joins make and model when both are present', () async {
         final set = await buildReviewSet(
-          _album([
-            _asset('asset-1', cameraMake: 'Canon', cameraModel: 'EOS R5'),
-          ]),
+          [_asset('asset-1', cameraMake: 'Canon', cameraModel: 'EOS R5')],
           fetchStack: (_) async => throw UnimplementedError(),
         );
 
@@ -193,7 +174,7 @@ void main() {
 
       test('falls back to whichever of make/model is present', () async {
         final set = await buildReviewSet(
-          _album([_asset('asset-1', cameraModel: 'EOS R5')]),
+          [_asset('asset-1', cameraModel: 'EOS R5')],
           fetchStack: (_) async => throw UnimplementedError(),
         );
 
@@ -202,7 +183,7 @@ void main() {
 
       test('is null when neither is present', () async {
         final set = await buildReviewSet(
-          _album([_asset('asset-1')]),
+          [_asset('asset-1')],
           fetchStack: (_) async => throw UnimplementedError(),
         );
 
@@ -239,40 +220,10 @@ void main() {
         ],
       });
 
-      final album = ImmichAlbumDetail.fromJson({
-        'id': 'album-1',
-        'albumName': 'Album',
-        'assetCount': 1,
-        'owner': {
-          'id': 'user-michal',
-          'name': 'Michal',
-          'email': 'michal@example.com',
-        },
-        'albumUsers': [
-          {
-            'user': {
-              'id': 'user-michal',
-              'name': 'Michal',
-              'email': 'michal@example.com',
-            },
-            'role': 'editor',
-          },
-        ],
-        'shared': false,
-        'assets': [
-          {
-            'id': 'asset-primary',
-            'ownerId': 'user-michal',
-            'originalFileName': 'IMG_0001.jpg',
-            'fileCreatedAt': '2020-06-01T12:00:00.000Z',
-            'type': 'IMAGE',
-            'stack': {'id': 'stack-1'},
-          },
-        ],
-      });
+      final assets = [_asset('asset-primary', stackId: 'stack-1')];
 
       final set = await buildReviewSet(
-        album,
+        assets,
         fetchStack: (stackId) => client.stack(apiKey: 'secret', stackId: stackId),
       );
 

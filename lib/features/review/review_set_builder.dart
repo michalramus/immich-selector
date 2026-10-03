@@ -1,4 +1,3 @@
-import '../../core/immich/album.dart';
 import '../../core/immich/immich_asset.dart';
 import '../../core/immich/stack.dart';
 import 'review_set.dart';
@@ -9,13 +8,14 @@ import 'review_set.dart';
 /// of simultaneous requests at the server.
 const _stackExpansionConcurrency = 8;
 
-/// Assembles one Album's Assets into a Review Set.
+/// Assembles a flat list of Assets - already paged in full from Immich's
+/// search endpoint, see [ImmichClient.searchAlbumAssets] - into a Review Set.
 ///
 /// Expands every Stack via [fetchStack] so each member becomes its own entry
 /// (ADR-0005), drops every hidden live-photo motion part wherever it turns
 /// up — top-level or inside a Stack — and orders the result chronologically.
 Future<ReviewSet> buildReviewSet(
-  ImmichAlbumDetail album, {
+  List<ImmichAsset> assets, {
   required Future<ImmichStack> Function(String stackId) fetchStack,
 }) async {
   final entries = <ReviewEntry>[];
@@ -28,8 +28,8 @@ Future<ReviewSet> buildReviewSet(
     entries.add(_toEntry(asset, isStacked: isStacked));
   }
 
-  final stacked = album.assets.where((asset) => asset.stackId != null).toList();
-  final unstacked = album.assets.where((asset) => asset.stackId == null);
+  final stacked = assets.where((asset) => asset.stackId != null).toList();
+  final unstacked = assets.where((asset) => asset.stackId == null);
 
   for (final asset in unstacked) {
     collect(asset, isStacked: false);
