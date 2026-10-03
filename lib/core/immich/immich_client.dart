@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'album.dart';
 import 'immich_failure.dart';
 import 'immich_user.dart';
+import 'search.dart';
 import 'server_version.dart';
 import 'stack.dart';
 import 'transport.dart';
@@ -85,23 +86,46 @@ class ImmichClient {
     return _shapedList(request, reply, ImmichAlbumSummary.fromJson);
   }
 
-  /// One Album's Assets and, if it is shared, its per-Owner breakdown.
+  /// One Album's metadata and, if it is shared, its per-Owner breakdown.
   ///
-  /// Pass [withoutAssets] when only the breakdown is wanted — the Assets list
-  /// can be large and this app's Album browser never needs it.
+  /// Carries no Assets - `GET /albums/{id}` never has, despite once
+  /// appearing to. Use [searchAlbumAssets] for those.
   Future<ImmichAlbumDetail> albumDetail({
     required String apiKey,
     required String albumId,
-    bool withoutAssets = false,
   }) async {
     final request = TransportRequest(
       method: 'GET',
       path: '/albums/$albumId',
-      query: withoutAssets ? const {'withoutAssets': 'true'} : const {},
       headers: {_apiKeyHeader: apiKey},
     );
     final reply = await _getJsonObject(request);
     return _shaped(request, reply, ImmichAlbumDetail.fromJson);
+  }
+
+  /// One page of an Album's Assets, via Immich's current `filter`+`cursor`
+  /// metadata search rather than the deprecated `albumIds`/`page` fields.
+  ///
+  /// Pass the previous call's [ImmichSearchPage.nextCursor] back as [cursor]
+  /// to keep paging; a null `nextCursor` means the last page was this one.
+  Future<ImmichSearchPage> searchAlbumAssets({
+    required String apiKey,
+    required String albumId,
+    String? cursor,
+  }) async {
+    final request = TransportRequest(
+      method: 'POST',
+      path: '/search/metadata',
+      headers: {_apiKeyHeader: apiKey},
+      jsonBody: {
+        'filter': {
+          'albumIds': {'any': [albumId]},
+        },
+        'cursor': ?cursor,
+      },
+    );
+    final reply = await _getJsonObject(request);
+    return _shaped(request, reply, ImmichSearchPage.fromJson);
   }
 
   /// A Stack's full membership. See [ImmichStack].
@@ -162,6 +186,15 @@ class ImmichClient {
         statusCode: reply.statusCode,
         body: jsonEncode(reply.json),
       );
+    } on FormatException {
+      // A field of the right JSON type but the wrong content - e.g. a date
+      // string DateTime.parse rejects - is the same "unusable reply" case
+      // as a TypeError, just thrown differently by dart:core's parsers.
+      throw UnexpectedResponse(
+        request: request.toString(),
+        statusCode: reply.statusCode,
+        body: jsonEncode(reply.json),
+      );
     }
   }
 
@@ -174,6 +207,12 @@ class ImmichClient {
     try {
       return reply.json.cast<Map<String, Object?>>().map(parse).toList();
     } on TypeError {
+      throw UnexpectedResponse(
+        request: request.toString(),
+        statusCode: reply.statusCode,
+        body: jsonEncode(reply.json),
+      );
+    } on FormatException {
       throw UnexpectedResponse(
         request: request.toString(),
         statusCode: reply.statusCode,

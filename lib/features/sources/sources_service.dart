@@ -63,7 +63,6 @@ class SourcesService {
         final detail = await client.albumDetail(
           apiKey: viewingApiKey,
           albumId: summary.id,
-          withoutAssets: true,
         );
         contributorCounts = detail.contributorCounts;
       }

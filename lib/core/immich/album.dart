@@ -1,4 +1,3 @@
-import 'immich_asset.dart';
 import 'immich_user.dart';
 
 /// How many Assets one Owner contributed to an Album.
@@ -53,13 +52,16 @@ class ImmichAlbumSummary {
   factory ImmichAlbumSummary.fromJson(Map<String, Object?> json) {
     final startDate = json['startDate'] as String?;
     final endDate = json['endDate'] as String?;
+    final members = _membersFromJson(json['albumUsers']);
     return ImmichAlbumSummary(
       id: json['id']! as String,
       name: json['albumName']! as String,
       assetCount: json['assetCount']! as int,
-      ownerId: (json['owner']! as Map<String, Object?>)['id']! as String,
+      // AlbumResponseDto carries no `owner`/`ownerId` field - the server's
+      // own schema says the first `albumUsers` entry is always the owner.
+      ownerId: members.first.id,
       shared: json['shared']! as bool,
-      members: _membersFromJson(json['albumUsers']),
+      members: members,
       startDate: startDate == null ? null : DateTime.parse(startDate),
       endDate: endDate == null ? null : DateTime.parse(endDate),
     );
@@ -80,23 +82,15 @@ class ImmichAlbumSummary {
   final DateTime? endDate;
 }
 
-/// An Album as `GET /albums/{id}` describes it: its summary plus Assets and,
-/// for a shared Album, the per-Owner breakdown.
+/// An Album as `GET /albums/{id}` describes it: its summary plus, for a
+/// shared Album, the per-Owner breakdown. Carries no Assets - that field
+/// does not exist on this endpoint; see [ImmichClient.searchAlbumAssets].
 class ImmichAlbumDetail {
-  const ImmichAlbumDetail({
-    required this.summary,
-    required this.assets,
-    this.contributorCounts,
-  });
+  const ImmichAlbumDetail({required this.summary, this.contributorCounts});
 
   factory ImmichAlbumDetail.fromJson(Map<String, Object?> json) =>
       ImmichAlbumDetail(
         summary: ImmichAlbumSummary.fromJson(json),
-        assets: (json['assets'] as List<Object?>?)
-                ?.cast<Map<String, Object?>>()
-                .map(ImmichAsset.fromJson)
-                .toList() ??
-            const [],
         contributorCounts: (json['contributorCounts'] as List<Object?>?)
             ?.cast<Map<String, Object?>>()
             .map(ImmichContributorCount.fromJson)
@@ -104,7 +98,6 @@ class ImmichAlbumDetail {
       );
 
   final ImmichAlbumSummary summary;
-  final List<ImmichAsset> assets;
 
   /// Null unless the Album is shared — see [ImmichContributorCount].
   final List<ImmichContributorCount>? contributorCounts;

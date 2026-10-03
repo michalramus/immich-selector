@@ -127,7 +127,8 @@ void main() {
         'assetCount': 42,
         'startDate': '2020-06-01T00:00:00.000Z',
         'endDate': '2020-08-31T00:00:00.000Z',
-        'owner': _user('user-michal', 'Michal'),
+        // Real AlbumResponseDtos carry no `owner` field - the first
+        // `albumUsers` entry is always the owner (asserted below).
         'albumUsers': [
           {'user': _user('user-michal', 'Michal'), 'role': 'editor'},
           {'user': _user('user-partner', 'Partner'), 'role': 'viewer'},
@@ -168,23 +169,13 @@ void main() {
       'id': 'album-1',
       'albumName': 'Summer 2020',
       'assetCount': 1,
-      'owner': _user('user-michal', 'Michal'),
       'albumUsers': [
         {'user': _user('user-michal', 'Michal'), 'role': 'editor'},
       ],
       'shared': false,
-      'assets': [
-        {
-          'id': 'asset-1',
-          'ownerId': 'user-michal',
-          'originalFileName': 'IMG_0001.jpg',
-          'fileCreatedAt': '2020-06-01T12:00:00.000Z',
-          'type': 'IMAGE',
-        },
-      ],
     };
 
-    test('omits withoutAssets when not requested', () async {
+    test('reads an Album\'s metadata with no query params', () async {
       transport.stubJson('/albums/album-1', payload);
 
       final detail = await client.albumDetail(
@@ -194,20 +185,8 @@ void main() {
 
       expect(transport.lastRequest.path, '/albums/album-1');
       expect(transport.lastRequest.query, isEmpty);
-      expect(detail.assets, hasLength(1));
+      expect(detail.id, 'album-1');
       expect(detail.contributorCounts, isNull);
-    });
-
-    test('sends withoutAssets=true when requested', () async {
-      transport.stubJson('/albums/album-1', payload);
-
-      await client.albumDetail(
-        apiKey: 'secret',
-        albumId: 'album-1',
-        withoutAssets: true,
-      );
-
-      expect(transport.lastRequest.query, {'withoutAssets': 'true'});
     });
 
     test('reads a shared Album\'s contributor counts', () async {
@@ -227,6 +206,70 @@ void main() {
       expect(detail.contributorCounts, [
         const ImmichContributorCount(userId: 'user-michal', assetCount: 1),
       ]);
+    });
+  });
+
+  group('searchAlbumAssets', () {
+    final assetJson = {
+      'id': 'asset-1',
+      'ownerId': 'user-michal',
+      'originalFileName': 'IMG_0001.jpg',
+      'fileCreatedAt': '2020-06-01T12:00:00.000Z',
+      'type': 'IMAGE',
+    };
+
+    test('posts the albumIds filter, no cursor on the first page', () async {
+      transport.stubJson('/search/metadata', {
+        'assets': {
+          'items': [assetJson],
+          'count': 1,
+          'total': 1,
+          'nextCursor': null,
+        },
+        'albums': {'items': <Object?>[], 'count': 0, 'total': 0},
+      });
+
+      final page = await client.searchAlbumAssets(
+        apiKey: 'secret',
+        albumId: 'album-1',
+      );
+
+      expect(transport.lastRequest.path, '/search/metadata');
+      expect(transport.lastRequest.method, 'POST');
+      expect(transport.lastRequest.jsonBody, {
+        'filter': {
+          'albumIds': {'any': ['album-1']},
+        },
+      });
+      expect(page.assets, hasLength(1));
+      expect(page.assets.single.id, 'asset-1');
+      expect(page.nextCursor, isNull);
+    });
+
+    test('sends a given cursor, and surfaces the next one', () async {
+      transport.stubJson('/search/metadata', {
+        'assets': {
+          'items': [assetJson],
+          'count': 1,
+          'total': 2,
+          'nextCursor': 'page-2',
+        },
+        'albums': {'items': <Object?>[], 'count': 0, 'total': 0},
+      });
+
+      final page = await client.searchAlbumAssets(
+        apiKey: 'secret',
+        albumId: 'album-1',
+        cursor: 'page-1',
+      );
+
+      expect(transport.lastRequest.jsonBody, {
+        'filter': {
+          'albumIds': {'any': ['album-1']},
+        },
+        'cursor': 'page-1',
+      });
+      expect(page.nextCursor, 'page-2');
     });
   });
 
