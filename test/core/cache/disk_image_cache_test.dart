@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -25,6 +26,26 @@ void main() {
 
     expect(await cache.getOrFetch('a', fetch), [1, 2, 3]);
     expect(await cache.getOrFetch('a', fetch), [1, 2, 3]);
+    expect(calls, 1);
+  });
+
+  test('concurrent misses for the same key fetch only once', () async {
+    cache = cacheWithBudget(1024);
+    var calls = 0;
+    final completer = Completer<List<int>>();
+    Future<List<int>> fetch() async {
+      calls++;
+      return completer.future;
+    }
+
+    // Both start before either's fetch resolves - a prefetch and the UI's
+    // own on-demand read racing for the same not-yet-cached Asset.
+    final first = cache.getOrFetch('a', fetch);
+    final second = cache.getOrFetch('a', fetch);
+    completer.complete([1, 2, 3]);
+
+    expect(await first, [1, 2, 3]);
+    expect(await second, [1, 2, 3]);
     expect(calls, 1);
   });
 

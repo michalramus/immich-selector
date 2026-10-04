@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 /// Caches fetched image bytes on disk under a size budget.
@@ -17,6 +18,12 @@ class DiskImageCache {
   /// entries.
   final int budgetBytes;
 
+  /// Fetches for a key not yet written to disk, keyed so a second caller
+  /// for the same key awaits the first's result instead of fetching again.
+  /// A prefetch and the UI's own on-demand read routinely race for the same
+  /// Asset, and without this both would miss the (not-yet-written) file.
+  final Map<String, Future<List<int>>> _inFlight = {};
+
   /// Returns the cached bytes for [key], fetching and storing them via
   /// [fetch] if [key] has never been cached (or was evicted).
   Future<List<int>> getOrFetch(
@@ -29,6 +36,23 @@ class DiskImageCache {
       return file.readAsBytes();
     }
 
+    if (_inFlight[key] case final pending?) return pending;
+
+    final future = _fetchAndStore(file, fetch);
+    _inFlight[key] = future;
+    try {
+      return await future;
+    } finally {
+      // Already resolved by the time we get here - discarding it, not
+      // awaiting another async operation.
+      unawaited(_inFlight.remove(key));
+    }
+  }
+
+  Future<List<int>> _fetchAndStore(
+    File file,
+    Future<List<int>> Function() fetch,
+  ) async {
     final bytes = await fetch();
     await file.writeAsBytes(bytes);
     await _evictIfOverBudget();
