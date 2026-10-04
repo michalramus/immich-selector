@@ -56,6 +56,13 @@ class ImmichAlbumSummary {
     final startDate = json['startDate'] as String?;
     final endDate = json['endDate'] as String?;
     final members = _membersFromJson(json['albumUsers']);
+    if (members.isEmpty) {
+      // The schema requires at least one entry (the owner); an empty array
+      // is as unusable a reply as a wrong type, so it fails the same way -
+      // caught by _shaped/_shapedList's existing FormatException handling,
+      // not an uncaught StateError from `.first` below.
+      throw const FormatException('albumUsers must not be empty');
+    }
     return ImmichAlbumSummary(
       id: json['id']! as String,
       name: json['albumName']! as String,

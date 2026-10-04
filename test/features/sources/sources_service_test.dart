@@ -230,4 +230,68 @@ void main() {
       ),
     ]);
   });
+
+  test(
+    'the owner stays first even when contributorCounts lists it second',
+    () async {
+      await addMichal();
+      await addPartner();
+
+      final shared = albumJson(
+        id: 'album-4',
+        name: 'Family Trip',
+        assetCount: 5,
+        owner: michalUser,
+        shared: true,
+        members: [michalUser, partnerUser],
+      );
+      transport.stubJson('/albums', [shared]);
+      transport.stubJson('/albums/album-4', {
+        ...shared,
+        // Partner (not the owner) listed first - the server gives no
+        // ordering guarantee here.
+        'contributorCounts': [
+          {'userId': 'user-partner', 'assetCount': 2},
+          {'userId': 'user-michal', 'assetCount': 3},
+        ],
+      });
+
+      final album = (await service.listAlbums()).single;
+
+      expect(album.owners.first.id, 'user-michal');
+      expect(album.owners.map((o) => o.id), ['user-michal', 'user-partner']);
+    },
+  );
+
+  test(
+    'an empty contributorCounts falls back to the owner for the full count',
+    () async {
+      await addMichal();
+
+      final shared = albumJson(
+        id: 'album-5',
+        name: 'Nobody Tracked',
+        assetCount: 7,
+        owner: michalUser,
+        shared: true,
+        members: [michalUser],
+      );
+      transport.stubJson('/albums', [shared]);
+      transport.stubJson('/albums/album-5', {
+        ...shared,
+        'contributorCounts': <Object?>[],
+      });
+
+      final album = (await service.listAlbums()).single;
+
+      expect(album.owners, [
+        const AlbumOwner(
+          id: 'user-michal',
+          displayName: 'Michal',
+          assetCount: 7,
+          hasAccount: true,
+        ),
+      ]);
+    },
+  );
 }

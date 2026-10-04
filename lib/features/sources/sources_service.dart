@@ -79,7 +79,7 @@ class SourcesService {
 
       bool hasAccount(String ownerId) => accountById.containsKey(ownerId);
 
-      final owners = contributorCounts == null
+      final owners = contributorCounts == null || contributorCounts.isEmpty
           ? [
               AlbumOwner(
                 id: summary.ownerId,
@@ -88,16 +88,19 @@ class SourcesService {
                 hasAccount: hasAccount(summary.ownerId),
               ),
             ]
-          : contributorCounts
-                .map(
-                  (count) => AlbumOwner(
-                    id: count.userId,
-                    displayName: displayName(count.userId),
-                    assetCount: count.assetCount,
-                    hasAccount: hasAccount(count.userId),
-                  ),
-                )
-                .toList();
+          : _ownerFirst(
+              contributorCounts
+                  .map(
+                    (count) => AlbumOwner(
+                      id: count.userId,
+                      displayName: displayName(count.userId),
+                      assetCount: count.assetCount,
+                      hasAccount: hasAccount(count.userId),
+                    ),
+                  )
+                  .toList(),
+              summary.ownerId,
+            );
 
       albums.add(
         Album(
@@ -117,4 +120,15 @@ class SourcesService {
 
     return albums;
   }
+}
+
+/// `contributorCounts` carries no ordering guarantee, but [Album.owners]
+/// documents "owner first" — the owner-grouping in `album_sort.dart` relies
+/// on it. Moves [ownerId]'s entry to the front, leaving the rest in place.
+List<AlbumOwner> _ownerFirst(List<AlbumOwner> owners, String ownerId) {
+  final index = owners.indexWhere((owner) => owner.id == ownerId);
+  if (index <= 0) return owners;
+  final owner = owners.removeAt(index);
+  owners.insert(0, owner);
+  return owners;
 }

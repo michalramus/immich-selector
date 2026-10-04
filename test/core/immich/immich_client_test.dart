@@ -164,6 +164,25 @@ void main() {
       expect(transport.lastRequest.headers['x-api-key'], 'secret');
       expect(transport.lastRequest.query, isEmpty);
     });
+
+    test('an empty albumUsers is UnexpectedResponse, not a raw crash', () async {
+      transport.stubJson('/albums', [
+        {
+          'id': 'album-1',
+          'albumName': 'Summer 2020',
+          'assetCount': 42,
+          'createdAt': '2020-06-01T00:00:00.000Z',
+          'updatedAt': '2020-06-01T00:00:00.000Z',
+          'albumUsers': <Object?>[],
+          'shared': false,
+        },
+      ]);
+
+      await expectLater(
+        client.albums(apiKey: 'secret'),
+        throwsA(isA<UnexpectedResponse>()),
+      );
+    });
   });
 
   group('albumDetail', () {
