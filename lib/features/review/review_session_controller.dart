@@ -7,6 +7,9 @@ import '../../core/immich/immich_asset.dart';
 import '../../core/immich/immich_client.dart';
 import '../accounts/accounts_providers.dart';
 import '../sources/album.dart';
+import 'dwell_tracker.dart';
+import 'marks_providers.dart';
+import 'marks_service.dart';
 import 'review_set.dart';
 import 'review_set_builder.dart';
 
@@ -21,12 +24,14 @@ enum ReviewDirection { forward, backward }
 /// How many Assets ahead of the current position get prefetched.
 const prefetchAhead = 30;
 
+/// How long an Asset must stay current to earn Reviewed (ADR-0004).
+const dwellDuration = Duration(milliseconds: 250);
+
 /// One Review Session's state: its Review Set, where the Reviewer is in it,
 /// and the Owners it can badge Assets with.
 ///
-/// No Keep/Dwell/undo here — that's #4. The Owner breakdown is the one
-/// captured when the Session started; re-diffing it against a changed Album
-/// is #9's job, not this one's.
+/// The Owner breakdown is the one captured when the Session started;
+/// re-diffing it against a changed Album is #9's job, not this one's.
 class ReviewSessionState {
   const ReviewSessionState({
     required this.reviewSet,
@@ -80,6 +85,7 @@ class ReviewSessionState {
 class ReviewSession extends _$ReviewSession {
   late ImmichClient _client;
   late String _apiKey;
+  late DwellTracker _dwell;
 
   @override
   Future<ReviewSessionState> build(Album album) async {
@@ -95,6 +101,12 @@ class ReviewSession extends _$ReviewSession {
     }
     _apiKey = apiKey;
     _client = ref.watch(immichClientFactoryProvider)(Uri.parse(serverUrl));
+
+    _dwell = DwellTracker(
+      duration: dwellDuration,
+      onDwelled: (assetId) => ref.read(marksServiceProvider).markReviewed(assetId),
+    );
+    ref.onDispose(_dwell.dispose);
 
     final assets = <ImmichAsset>[];
     String? cursor;
@@ -112,6 +124,10 @@ class ReviewSession extends _$ReviewSession {
       assets,
       fetchStack: (stackId) => _client.stack(apiKey: _apiKey, stackId: stackId),
     );
+
+    if (!reviewSet.isEmpty) {
+      _dwell.currentChangedTo(reviewSet.entries[0].assetId);
+    }
 
     // Best-effort: the initial screen shouldn't wait on this, and a failed
     // prefetch only costs later speed, never correctness.
@@ -133,6 +149,34 @@ class ReviewSession extends _$ReviewSession {
   /// Moves to the previous Asset, clamped at the Review Set's start.
   Future<void> previous() => _move(-1, ReviewDirection.backward);
 
+  /// Toggles Keep on the current Asset.
+  Future<void> toggleKeep() async {
+    final current = state.value;
+    if (current == null) return;
+    final assetId = current.current.assetId;
+    final marks = ref.read(marksProvider).value ?? const {};
+    final previous = marks[assetId] ?? MarkState.unreviewed;
+    await ref.read(marksServiceProvider).toggleKeep(assetId, previous);
+  }
+
+  /// Reverses the last Keep toggle, wherever in the app it happened.
+  Future<void> undoLastMark() => ref.read(marksServiceProvider).undo();
+
+  /// Moves to the first Unreviewed entry after the current position; a
+  /// no-op if everything ahead is already Reviewed.
+  Future<void> jumpToNextUnreviewed() {
+    final current = state.value;
+    if (current == null) return Future.value();
+    final marks = ref.read(marksProvider).value ?? const {};
+    for (var i = current.currentIndex + 1; i < current.reviewSet.length; i++) {
+      final assetId = current.reviewSet.entries[i].assetId;
+      if (!(marks[assetId]?.reviewed ?? false)) {
+        return _goTo(i, ReviewDirection.forward);
+      }
+    }
+    return Future.value();
+  }
+
   Future<void> _move(int step, ReviewDirection direction) {
     final current = state.value;
     if (current == null || current.reviewSet.isEmpty) {
@@ -142,7 +186,13 @@ class ReviewSession extends _$ReviewSession {
       0,
       current.reviewSet.length - 1,
     );
+    return _goTo(newIndex, direction);
+  }
+
+  Future<void> _goTo(int newIndex, ReviewDirection direction) {
+    final current = state.value!;
     state = AsyncData(current._moved(newIndex, direction));
+    _dwell.currentChangedTo(current.reviewSet.entries[newIndex].assetId);
     return _prefetch(current.reviewSet, newIndex, direction);
   }
 

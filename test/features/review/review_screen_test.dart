@@ -1,12 +1,9 @@
-import 'dart:io';
-
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_selector/core/cache/cache_providers.dart';
-import 'package:immich_selector/core/cache/disk_image_cache.dart';
 import 'package:immich_selector/core/db/app_database.dart';
 import 'package:immich_selector/core/immich/immich_client.dart';
 import 'package:immich_selector/features/accounts/accounts_providers.dart';
@@ -15,6 +12,7 @@ import 'package:immich_selector/features/sources/album.dart';
 
 import '../../support/fake_keychain.dart';
 import '../../support/fake_transport.dart';
+import '../../support/in_memory_image_cache.dart';
 
 /// A minimal valid 1x1 transparent PNG, so `Image.memory` decodes cleanly
 /// rather than reporting a decode error for every stubbed thumbnail/preview.
@@ -26,25 +24,6 @@ const _onePixelPng = <int>[
   0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
   0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
 ];
-
-/// Stands in for [DiskImageCache] in this screen's tests.
-///
-/// The real cache does genuine disk I/O, which is already proven correct in
-/// `disk_image_cache_test.dart`. Driving it for real here would mean every
-/// `pumpAndSettle` has to wait on a real async gap that `testWidgets`' fake
-/// clock never resolves on its own — this sidesteps that entirely rather than
-/// fighting `tester.runAsync` interleaving with reactive provider rebuilds.
-class _InMemoryImageCache extends DiskImageCache {
-  _InMemoryImageCache() : super(directory: Directory.systemTemp, budgetBytes: 0);
-
-  final Map<String, List<int>> _store = {};
-
-  @override
-  Future<List<int>> getOrFetch(
-    String key,
-    Future<List<int>> Function() fetch,
-  ) async => _store[key] ??= await fetch();
-}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -119,7 +98,7 @@ void main() {
           (baseUrl) => ImmichClient(baseUrl: baseUrl, transport: transport),
         ),
         diskImageCacheProvider.overrideWith(
-          (ref) async => _InMemoryImageCache(),
+          (ref) async => InMemoryImageCache(),
         ),
       ],
     );
