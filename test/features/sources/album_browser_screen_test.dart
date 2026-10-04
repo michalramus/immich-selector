@@ -1,7 +1,11 @@
+import 'dart:io';
+
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_selector/core/cache/cache_providers.dart';
+import 'package:immich_selector/core/cache/disk_image_cache.dart';
 import 'package:immich_selector/core/db/app_database.dart';
 import 'package:immich_selector/core/immich/immich_client.dart';
 import 'package:immich_selector/features/accounts/accounts_providers.dart';
@@ -10,6 +14,33 @@ import 'package:immich_selector/features/sources/album_browser_screen.dart';
 
 import '../../support/fake_keychain.dart';
 import '../../support/fake_transport.dart';
+
+/// A minimal valid 1x1 transparent PNG, so `Image.memory` decodes cleanly.
+const _onePixelPng = <int>[
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+  0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
+  0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+  0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+];
+
+/// Stands in for the real disk cache. `DiskImageCache` does genuine file
+/// I/O, which `pumpAndSettle` never drains on its own - `testWidgets` runs
+/// inside a fake-async zone that only advances timers and microtasks, not
+/// real OS-backed async gaps. Real-disk correctness is already proven in
+/// `disk_image_cache_test.dart`; this screen's tests just need *a* cache.
+class _InMemoryImageCache extends DiskImageCache {
+  _InMemoryImageCache() : super(directory: Directory.systemTemp, budgetBytes: 0);
+
+  final Map<String, List<int>> _store = {};
+
+  @override
+  Future<List<int>> getOrFetch(
+    String key,
+    Future<List<int>> Function() fetch,
+  ) async => _store[key] ??= await fetch();
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -29,6 +60,7 @@ void main() {
     required int assetCount,
     required bool shared,
     required List<Map<String, Object?>> members,
+    String? thumbnailAssetId,
   }) => {
     'id': id,
     'albumName': name,
@@ -36,6 +68,7 @@ void main() {
     'owner': michalUser,
     'shared': shared,
     'albumUsers': members.map((user) => {'user': user, 'role': 'editor'}).toList(),
+    'albumThumbnailAssetId': thumbnailAssetId,
   };
 
   /// Sets up a fresh Account + server, returning the Riverpod container the
@@ -50,6 +83,9 @@ void main() {
         appDatabaseProvider.overrideWithValue(db),
         immichClientFactoryProvider.overrideWithValue(
           (baseUrl) => ImmichClient(baseUrl: baseUrl, transport: transport),
+        ),
+        diskImageCacheProvider.overrideWith(
+          (ref) async => _InMemoryImageCache(),
         ),
       ],
     );
@@ -75,6 +111,45 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('shows an Album\'s thumbnail when it has one', (tester) async {
+    final container = await setUpAccount();
+    transport.stubJson('/albums', [
+      albumJson(
+        id: 'album-1',
+        name: 'Just Me',
+        assetCount: 5,
+        shared: false,
+        members: [michalUser],
+        thumbnailAssetId: 'asset-thumb',
+      ),
+    ]);
+    transport.stubBytes('/assets/asset-thumb/thumbnail', _onePixelPng);
+
+    await pumpBrowser(tester, container);
+
+    expect(find.byType(Image), findsOne);
+  });
+
+  testWidgets('shows a placeholder for an Album with no thumbnail', (
+    tester,
+  ) async {
+    final container = await setUpAccount();
+    transport.stubJson('/albums', [
+      albumJson(
+        id: 'album-1',
+        name: 'Empty Album',
+        assetCount: 0,
+        shared: false,
+        members: [michalUser],
+      ),
+    ]);
+
+    await pumpBrowser(tester, container);
+
+    expect(find.byType(Image), findsNothing);
+    expect(find.byIcon(Icons.photo_album_outlined), findsOne);
+  });
 
   testWidgets('an Album with every Owner configured shows no warning', (
     tester,

@@ -47,6 +47,7 @@ class ImmichAlbumSummary {
     required this.members,
     this.startDate,
     this.endDate,
+    this.thumbnailAssetId,
   });
 
   factory ImmichAlbumSummary.fromJson(Map<String, Object?> json) {
@@ -64,6 +65,7 @@ class ImmichAlbumSummary {
       members: members,
       startDate: startDate == null ? null : DateTime.parse(startDate),
       endDate: endDate == null ? null : DateTime.parse(endDate),
+      thumbnailAssetId: json['albumThumbnailAssetId'] as String?,
     );
   }
 
@@ -80,6 +82,10 @@ class ImmichAlbumSummary {
 
   final DateTime? startDate;
   final DateTime? endDate;
+
+  /// The Asset whose thumbnail represents this Album in a browser, or null
+  /// for an empty Album.
+  final String? thumbnailAssetId;
 }
 
 /// An Album as `GET /albums/{id}` describes it: its summary plus, for a
@@ -110,4 +116,5 @@ class ImmichAlbumDetail {
   List<ImmichUser> get members => summary.members;
   DateTime? get startDate => summary.startDate;
   DateTime? get endDate => summary.endDate;
+  String? get thumbnailAssetId => summary.thumbnailAssetId;
 }

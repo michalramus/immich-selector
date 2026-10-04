@@ -106,6 +106,7 @@ class SourcesService {
           assetCount: summary.assetCount,
           startDate: summary.startDate,
           endDate: summary.endDate,
+          thumbnailAssetId: summary.thumbnailAssetId,
           viewingAccountId: viewingAccountId,
           owners: owners,
         ),

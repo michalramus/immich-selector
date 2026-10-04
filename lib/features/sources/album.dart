@@ -45,6 +45,7 @@ class Album {
     required this.owners,
     this.startDate,
     this.endDate,
+    this.thumbnailAssetId,
   });
 
   final String id;
@@ -53,6 +54,10 @@ class Album {
 
   final DateTime? startDate;
   final DateTime? endDate;
+
+  /// The Asset whose thumbnail represents this Album in the browser, or null
+  /// for an empty Album.
+  final String? thumbnailAssetId;
 
   /// The configured Account whose key is used to read this Album for the
   /// rest of a Review Session.
@@ -78,6 +83,7 @@ class Album {
       other.assetCount == assetCount &&
       other.startDate == startDate &&
       other.endDate == endDate &&
+      other.thumbnailAssetId == thumbnailAssetId &&
       other.viewingAccountId == viewingAccountId &&
       _listEquals(other.owners, owners);
 
@@ -88,6 +94,7 @@ class Album {
     assetCount,
     startDate,
     endDate,
+    thumbnailAssetId,
     viewingAccountId,
     Object.hashAll(owners),
   );

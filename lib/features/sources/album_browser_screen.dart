@@ -1,7 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/date_format.dart';
+import '../review/image_providers.dart';
 import '../review/review_screen.dart';
 import 'album.dart';
 import 'sources_providers.dart';
@@ -110,50 +113,66 @@ class _AlbumCard extends StatelessWidget {
     margin: const EdgeInsets.only(bottom: 12),
     child: Padding(
       padding: const EdgeInsets.all(16),
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(album.name, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 4),
-          Text('${album.assetCount} Assets · ${_dateRange(album)}'),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            children: album.owners
-                .map(
-                  (owner) => Chip(
-                    avatar: owner.hasAccount
-                        ? null
-                        : const Icon(Icons.lock_outline, size: 16),
-                    label: Text('${owner.displayName} (${owner.assetCount})'),
-                  ),
-                )
-                .toList(),
-          ),
-          // Unmissable, not a hover-only tooltip: the Reviewer needs to see
-          // this before starting a Session, not discover it mid-review.
-          if (album.hasLockedOwner)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text(
-                'Missing an Account for: '
-                '${album.owners.where((o) => !o.hasAccount).map((o) => o.displayName).join(', ')}. '
-                'Their Assets can be reviewed but never deleted.',
-                key: const Key('locked-owner-warning'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => ReviewScreen(album: album),
+          _AlbumThumbnail(album: album),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  album.name,
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
-              ),
-              child: const Text('Start Review'),
+                const SizedBox(height: 4),
+                Text('${album.assetCount} Assets · ${_dateRange(album)}'),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: album.owners
+                      .map(
+                        (owner) => Chip(
+                          avatar: owner.hasAccount
+                              ? null
+                              : const Icon(Icons.lock_outline, size: 16),
+                          label: Text(
+                            '${owner.displayName} (${owner.assetCount})',
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+                // Unmissable, not a hover-only tooltip: the Reviewer needs to
+                // see this before starting a Session, not discover it mid-review.
+                if (album.hasLockedOwner)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Missing an Account for: '
+                      '${album.owners.where((o) => !o.hasAccount).map((o) => o.displayName).join(', ')}. '
+                      'Their Assets can be reviewed but never deleted.',
+                      key: const Key('locked-owner-warning'),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: FilledButton(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ReviewScreen(album: album),
+                      ),
+                    ),
+                    child: const Text('Start Review'),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -169,4 +188,51 @@ class _AlbumCard extends StatelessWidget {
     if (end == null) return 'from ${formatDate(start)}';
     return '${formatDate(start)} – ${formatDate(end)}';
   }
+}
+
+/// An Album's representative thumbnail, or a placeholder when it has none
+/// (an empty Album) or hasn't loaded yet.
+class _AlbumThumbnail extends ConsumerWidget {
+  const _AlbumThumbnail({required this.album});
+
+  final Album album;
+
+  static const _size = 64.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final assetId = album.thumbnailAssetId;
+    if (assetId == null) return const _ThumbnailPlaceholder();
+
+    final thumbnail = ref.watch(
+      thumbnailProvider(album.viewingAccountId, assetId),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(4),
+      child: switch (thumbnail) {
+        AsyncData(:final value) => Image.memory(
+          Uint8List.fromList(value),
+          width: _size,
+          height: _size,
+          fit: BoxFit.cover,
+        ),
+        _ => const _ThumbnailPlaceholder(),
+      },
+    );
+  }
+}
+
+class _ThumbnailPlaceholder extends StatelessWidget {
+  const _ThumbnailPlaceholder();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: _AlbumThumbnail._size,
+    height: _AlbumThumbnail._size,
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(4),
+    ),
+    child: const Icon(Icons.photo_album_outlined),
+  );
 }
