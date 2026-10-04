@@ -25,7 +25,7 @@ void main() {
     addTearDown(db.close);
 
     expect(await db.allAccounts(), isEmpty);
-    expect(db.schemaVersion, 2);
+    expect(db.schemaVersion, 3);
   });
 
   test('media_kit can describe a remote asset with auth headers', () {

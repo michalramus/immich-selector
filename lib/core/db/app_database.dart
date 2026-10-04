@@ -19,6 +19,19 @@ class Settings extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
+/// One Asset's Keep/Reviewed marks (ADR-0003), keyed by Asset id alone —
+/// independent of any one Review Session. Discard is never stored: it is
+/// Reviewed without Keep (ADR-0004).
+@DataClassName('MarkRow')
+class Marks extends Table {
+  TextColumn get assetId => text()();
+  BoolColumn get kept => boolean().withDefault(const Constant(false))();
+  BoolColumn get reviewed => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {assetId};
+}
+
 /// The Accounts this app can act as.
 ///
 /// API keys are deliberately absent: they live in the OS keychain, never here.
@@ -41,19 +54,22 @@ class Accounts extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [Settings, Accounts])
+@DriftDatabase(tables: [Settings, Accounts, Marks])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'immich_selector'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: (m, from, to) async {
       if (from < 2) {
         await m.addColumn(settings, settings.cacheBudgetBytes);
+      }
+      if (from < 3) {
+        await m.createTable(marks);
       }
     },
   );
@@ -98,4 +114,26 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> deleteAccount(String id) =>
       (delete(accounts)..where((a) => a.id.equals(id))).go();
+
+  Stream<List<MarkRow>> watchMarks() => select(marks).watch();
+
+  // Each of these is a single conflict-aware upsert — no read-modify-write —
+  // matching the Settings pattern above. `Value.absent()` on a column leaves
+  // whatever is already stored untouched rather than overwriting it.
+  Future<void> setKept(String assetId, bool kept) => into(marks).insertOnConflictUpdate(
+    MarksCompanion(
+      assetId: Value(assetId),
+      kept: Value(kept),
+      reviewed: kept ? const Value(true) : const Value.absent(),
+    ),
+  );
+
+  Future<void> markReviewed(String assetId) => into(marks).insertOnConflictUpdate(
+    MarksCompanion(assetId: Value(assetId), reviewed: const Value(true)),
+  );
+
+  Future<void> restoreMark(String assetId, {required bool kept, required bool reviewed}) =>
+      into(marks).insertOnConflictUpdate(
+        MarksCompanion(assetId: Value(assetId), kept: Value(kept), reviewed: Value(reviewed)),
+      );
 }

@@ -83,7 +83,71 @@ void main() {
   });
 
   test('opens at the current schema version', () {
-    expect(db.schemaVersion, 2);
+    expect(db.schemaVersion, 3);
+  });
+
+  group('marks', () {
+    test('has no mark until one is set', () async {
+      expect(await db.watchMarks().first, isEmpty);
+    });
+
+    test('setKept(true) implies reviewed', () async {
+      await db.setKept('asset-1', true);
+
+      final row = (await db.watchMarks().first).single;
+      expect(row.kept, isTrue);
+      expect(row.reviewed, isTrue);
+    });
+
+    test('setKept(false) after being kept leaves reviewed true', () async {
+      await db.setKept('asset-1', true);
+      await db.setKept('asset-1', false);
+
+      final row = (await db.watchMarks().first).single;
+      expect(row.kept, isFalse);
+      expect(row.reviewed, isTrue);
+    });
+
+    test('markReviewed does not touch kept', () async {
+      await db.setKept('asset-1', true);
+      await db.markReviewed('asset-1');
+
+      final row = (await db.watchMarks().first).single;
+      expect(row.kept, isTrue);
+      expect(row.reviewed, isTrue);
+    });
+
+    test('markReviewed on a fresh Asset sets reviewed without Keep', () async {
+      await db.markReviewed('asset-1');
+
+      final row = (await db.watchMarks().first).single;
+      expect(row.kept, isFalse);
+      expect(row.reviewed, isTrue);
+    });
+
+    test('restoreMark sets both fields exactly, including back to Unreviewed', () async {
+      await db.setKept('asset-1', true);
+
+      await db.restoreMark('asset-1', kept: false, reviewed: false);
+
+      final row = (await db.watchMarks().first).single;
+      expect(row.kept, isFalse);
+      expect(row.reviewed, isFalse);
+    });
+
+    test('watchMarks reflects writes as they land', () async {
+      final expectation = expectLater(
+        db.watchMarks().map((rows) => rows.length),
+        emitsInOrder([0, 1, 1]),
+      );
+      // Lets the stream's initial query complete before writing, so the
+      // first emission is genuinely "before" rather than racing the write.
+      await Future<void>.delayed(Duration.zero);
+
+      await db.setKept('asset-1', true);
+      await db.setKept('asset-1', false);
+      await expectation;
+    });
   });
 
   test('has no column that could hold an API key', () {
