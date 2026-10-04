@@ -45,6 +45,8 @@ class ImmichAlbumSummary {
     required this.ownerId,
     required this.shared,
     required this.members,
+    required this.createdAt,
+    required this.updatedAt,
     this.startDate,
     this.endDate,
     this.thumbnailAssetId,
@@ -63,6 +65,8 @@ class ImmichAlbumSummary {
       ownerId: members.first.id,
       shared: json['shared']! as bool,
       members: members,
+      createdAt: DateTime.parse(json['createdAt']! as String),
+      updatedAt: DateTime.parse(json['updatedAt']! as String),
       startDate: startDate == null ? null : DateTime.parse(startDate),
       endDate: endDate == null ? null : DateTime.parse(endDate),
       thumbnailAssetId: json['albumThumbnailAssetId'] as String?,
@@ -80,6 +84,8 @@ class ImmichAlbumSummary {
   /// The owner, then every other member — Immich's own ordering.
   final List<ImmichUser> members;
 
+  final DateTime createdAt;
+  final DateTime updatedAt;
   final DateTime? startDate;
   final DateTime? endDate;
 
@@ -114,6 +120,8 @@ class ImmichAlbumDetail {
   String get ownerId => summary.ownerId;
   bool get shared => summary.shared;
   List<ImmichUser> get members => summary.members;
+  DateTime get createdAt => summary.createdAt;
+  DateTime get updatedAt => summary.updatedAt;
   DateTime? get startDate => summary.startDate;
   DateTime? get endDate => summary.endDate;
   String? get thumbnailAssetId => summary.thumbnailAssetId;

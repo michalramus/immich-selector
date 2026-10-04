@@ -46,6 +46,8 @@ void main() {
     'albumUsers': members
         .map((user) => {'user': user, 'role': 'editor'})
         .toList(),
+    'createdAt': DateTime(2024).toIso8601String(),
+    'updatedAt': DateTime(2024).toIso8601String(),
   };
 
   setUp(() async {

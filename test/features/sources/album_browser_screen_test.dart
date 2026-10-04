@@ -61,6 +61,10 @@ void main() {
     required bool shared,
     required List<Map<String, Object?>> members,
     String? thumbnailAssetId,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    DateTime? startDate,
+    DateTime? endDate,
   }) => {
     'id': id,
     'albumName': name,
@@ -69,6 +73,10 @@ void main() {
     'shared': shared,
     'albumUsers': members.map((user) => {'user': user, 'role': 'editor'}).toList(),
     'albumThumbnailAssetId': thumbnailAssetId,
+    'createdAt': (createdAt ?? DateTime(2024)).toIso8601String(),
+    'updatedAt': (updatedAt ?? DateTime(2024)).toIso8601String(),
+    'startDate': ?startDate?.toIso8601String(),
+    'endDate': ?endDate?.toIso8601String(),
   };
 
   /// Sets up a fresh Account + server, returning the Riverpod container the
@@ -296,5 +304,113 @@ void main() {
 
     expect(find.text('Summer Trip'), findsNothing);
     expect(find.textContaining('No Albums match'), findsOne);
+  });
+
+  group('sort and group', () {
+    /// The default sort (most recent photo, desc) and default group (year,
+    /// desc) both key off `endDate`, so distinct [endDate]s double as a
+    /// control for every other sort/group option under test too.
+    List<Map<String, Object?>> albumsFor2021And2023() => [
+      albumJson(
+        id: 'album-2021',
+        name: 'Zebra',
+        assetCount: 1,
+        shared: false,
+        members: [michalUser],
+        endDate: DateTime(2021, 6, 1),
+      ),
+      albumJson(
+        id: 'album-2023',
+        name: 'Alpha',
+        assetCount: 10,
+        shared: false,
+        members: [michalUser],
+        endDate: DateTime(2023, 6, 1),
+      ),
+    ];
+
+    testWidgets('defaults to grouping by year, most recent first', (
+      tester,
+    ) async {
+      final container = await setUpAccount();
+      transport.stubJson('/albums', albumsFor2021And2023());
+
+      await pumpBrowser(tester, container);
+
+      expect(find.text('2023'), findsOne);
+      expect(find.text('2021'), findsOne);
+      final y2023 = tester.getTopLeft(find.text('2023'));
+      final y2021 = tester.getTopLeft(find.text('2021'));
+      expect(y2023.dy, lessThan(y2021.dy), reason: '2023 (more recent) first');
+    });
+
+    testWidgets('sorting by Title switches to alphabetical order', (
+      tester,
+    ) async {
+      final container = await setUpAccount();
+      transport.stubJson('/albums', albumsFor2021And2023());
+
+      await pumpBrowser(tester, container);
+      await tester.tap(find.byKey(const Key('album-sort-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Title'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+
+      // Title's default order is ascending: Alpha before Zebra.
+      final alpha = tester.getTopLeft(find.text('Alpha'));
+      final zebra = tester.getTopLeft(find.text('Zebra'));
+      expect(alpha.dy, lessThan(zebra.dy));
+    });
+
+    testWidgets('grouping by owner shows an owner-named section', (
+      tester,
+    ) async {
+      final container = await setUpAccount();
+      transport.stubJson('/albums', albumsFor2021And2023());
+
+      await pumpBrowser(tester, container);
+      await tester.tap(find.byKey(const Key('album-group-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Group by owner'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Michal'), findsOne);
+      expect(find.text('2023'), findsNothing);
+    });
+
+    testWidgets('choosing no grouping shows one flat list', (tester) async {
+      final container = await setUpAccount();
+      transport.stubJson('/albums', albumsFor2021And2023());
+
+      await pumpBrowser(tester, container);
+      await tester.tap(find.byKey(const Key('album-group-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('No grouping'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+
+      expect(find.text('2023'), findsNothing);
+      expect(find.text('2021'), findsNothing);
+      expect(find.text('Zebra'), findsOne);
+      expect(find.text('Alpha'), findsOne);
+    });
+
+    testWidgets('Year grouping falls back to none while sorted by a date that disables it', (
+      tester,
+    ) async {
+      final container = await setUpAccount();
+      transport.stubJson('/albums', albumsFor2021And2023());
+
+      await pumpBrowser(tester, container);
+      await tester.tap(find.byKey(const Key('album-sort-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Date created'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+
+      // Falls back to no grouping while Year is disabled, without losing
+      // the Reviewer's actual choice of Year - see album_sort_test.dart for
+      // AlbumGroupBy.isDisabledFor and the re-enabling behaviour directly.
+      expect(find.text('2023'), findsNothing);
+      expect(find.text('2021'), findsNothing);
+    });
   });
 }

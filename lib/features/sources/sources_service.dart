@@ -104,6 +104,8 @@ class SourcesService {
           id: summary.id,
           name: summary.name,
           assetCount: summary.assetCount,
+          createdAt: summary.createdAt,
+          updatedAt: summary.updatedAt,
           startDate: summary.startDate,
           endDate: summary.endDate,
           thumbnailAssetId: summary.thumbnailAssetId,

@@ -43,6 +43,8 @@ class Album {
     required this.assetCount,
     required this.viewingAccountId,
     required this.owners,
+    required this.createdAt,
+    required this.updatedAt,
     this.startDate,
     this.endDate,
     this.thumbnailAssetId,
@@ -51,6 +53,12 @@ class Album {
   final String id;
   final String name;
   final int assetCount;
+
+  /// When this Album was created/last changed — distinct from [startDate]/
+  /// [endDate], which bracket its Assets' capture times, not the Album
+  /// record itself. Both exist to support sorting by either.
+  final DateTime createdAt;
+  final DateTime updatedAt;
 
   final DateTime? startDate;
   final DateTime? endDate;
@@ -81,6 +89,8 @@ class Album {
       other.id == id &&
       other.name == name &&
       other.assetCount == assetCount &&
+      other.createdAt == createdAt &&
+      other.updatedAt == updatedAt &&
       other.startDate == startDate &&
       other.endDate == endDate &&
       other.thumbnailAssetId == thumbnailAssetId &&
@@ -92,6 +102,8 @@ class Album {
     id,
     name,
     assetCount,
+    createdAt,
+    updatedAt,
     startDate,
     endDate,
     thumbnailAssetId,

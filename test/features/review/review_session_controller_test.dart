@@ -88,6 +88,8 @@ void main() {
       id: albumId,
       name: 'Test Album',
       assetCount: count,
+      createdAt: DateTime(2024),
+      updatedAt: DateTime(2024),
       viewingAccountId: 'user-michal',
       owners: const [owner],
     );

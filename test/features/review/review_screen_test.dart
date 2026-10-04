@@ -101,6 +101,8 @@ void main() {
       id: albumId,
       name: 'Test Album',
       assetCount: count,
+      createdAt: DateTime(2024),
+      updatedAt: DateTime(2024),
       viewingAccountId: 'user-michal',
       owners: const [owner],
     );
@@ -168,10 +170,12 @@ void main() {
     final container = await buildContainer();
     stubSearch([assetJson(0, exifInfo: {'make': 'Canon', 'model': 'EOS R5'})]);
     transport.stubBytes('/assets/asset-0/thumbnail', _onePixelPng);
-    const album = Album(
+    final album = Album(
       id: 'album-1',
       name: 'Test Album',
       assetCount: 1,
+      createdAt: DateTime(2024),
+      updatedAt: DateTime(2024),
       viewingAccountId: 'user-michal',
       owners: [owner],
     );
@@ -208,10 +212,12 @@ void main() {
     });
     transport.stubBytes('/assets/asset-0/thumbnail', _onePixelPng);
     transport.stubBytes('/assets/asset-1/thumbnail', _onePixelPng);
-    const album = Album(
+    final album = Album(
       id: 'album-1',
       name: 'Test Album',
       assetCount: 1,
+      createdAt: DateTime(2024),
+      updatedAt: DateTime(2024),
       viewingAccountId: 'user-michal',
       owners: [owner],
     );

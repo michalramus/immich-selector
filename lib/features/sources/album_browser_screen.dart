@@ -7,6 +7,7 @@ import '../../core/date_format.dart';
 import '../review/image_providers.dart';
 import '../review/review_screen.dart';
 import 'album.dart';
+import 'album_sort.dart';
 import 'sources_providers.dart';
 
 /// Browsing the Albums the configured Accounts can see, and starting a
@@ -23,6 +24,12 @@ class _AlbumBrowserScreenState extends ConsumerState<AlbumBrowserScreen> {
   bool _searching = false;
   String _query = '';
 
+  // Same defaults Immich's web Album list opens with.
+  AlbumSortBy _sortBy = AlbumSortBy.mostRecentPhoto;
+  SortOrder _sortOrder = SortOrder.desc;
+  AlbumGroupBy _groupBy = AlbumGroupBy.year;
+  SortOrder _groupOrder = SortOrder.desc;
+
   @override
   void dispose() {
     _searchController.dispose();
@@ -35,6 +42,19 @@ class _AlbumBrowserScreenState extends ConsumerState<AlbumBrowserScreen> {
     _searching = false;
     _query = '';
     _searchController.clear();
+  });
+
+  /// Selecting the already-current option flips its order; selecting a
+  /// different one switches to it at that option's own default order —
+  /// matches Immich's `handleChangeSortBy`/`handleChangeGroupBy`.
+  void _chooseSort(AlbumSortBy sortBy) => setState(() {
+    _sortOrder = sortBy == _sortBy ? _sortOrder.flipped : sortBy.defaultOrder;
+    _sortBy = sortBy;
+  });
+
+  void _chooseGroup(AlbumGroupBy groupBy) => setState(() {
+    _groupOrder = groupBy == _groupBy ? _groupOrder.flipped : groupBy.defaultOrder;
+    _groupBy = groupBy;
   });
 
   @override
@@ -56,6 +76,41 @@ class _AlbumBrowserScreenState extends ConsumerState<AlbumBrowserScreen> {
               )
             : const Text('Albums'),
         actions: [
+          PopupMenuButton<AlbumSortBy>(
+            key: const Key('album-sort-menu'),
+            tooltip: 'Sort albums by...',
+            icon: Icon(
+              _sortOrder == SortOrder.desc
+                  ? Icons.arrow_downward
+                  : Icons.arrow_upward,
+            ),
+            onSelected: _chooseSort,
+            itemBuilder: (context) => AlbumSortBy.values
+                .map(
+                  (option) => CheckedPopupMenuItem(
+                    value: option,
+                    checked: option == _sortBy,
+                    child: Text(option.label),
+                  ),
+                )
+                .toList(),
+          ),
+          PopupMenuButton<AlbumGroupBy>(
+            key: const Key('album-group-menu'),
+            tooltip: 'Group albums by...',
+            icon: const Icon(Icons.folder_outlined),
+            onSelected: _chooseGroup,
+            itemBuilder: (context) => AlbumGroupBy.values
+                .map(
+                  (option) => CheckedPopupMenuItem(
+                    value: option,
+                    checked: option == _groupBy,
+                    enabled: !option.isDisabledFor(_sortBy),
+                    child: Text(option.label),
+                  ),
+                )
+                .toList(),
+          ),
           IconButton(
             key: Key(_searching ? 'album-search-close' : 'album-search-open'),
             icon: Icon(_searching ? Icons.close : Icons.search),
@@ -66,7 +121,17 @@ class _AlbumBrowserScreenState extends ConsumerState<AlbumBrowserScreen> {
       ),
       body: switch (albums) {
         AsyncError(:final error) => Center(child: Text('$error')),
-        AsyncData(:final value) => _AlbumList(albums: value, query: _query),
+        AsyncData(:final value) => _AlbumList(
+          albums: value,
+          query: _query,
+          sortBy: _sortBy,
+          sortOrder: _sortOrder,
+          // Year grouping falls back to None while disabled, without
+          // forgetting the Reviewer's choice for when it's valid again —
+          // matches Immich's `getSelectedAlbumGroupOption`.
+          groupBy: _groupBy.isDisabledFor(_sortBy) ? AlbumGroupBy.none : _groupBy,
+          groupOrder: _groupOrder,
+        ),
         _ => const Center(child: CircularProgressIndicator()),
       },
     );
@@ -74,10 +139,21 @@ class _AlbumBrowserScreenState extends ConsumerState<AlbumBrowserScreen> {
 }
 
 class _AlbumList extends StatelessWidget {
-  const _AlbumList({required this.albums, required this.query});
+  const _AlbumList({
+    required this.albums,
+    required this.query,
+    required this.sortBy,
+    required this.sortOrder,
+    required this.groupBy,
+    required this.groupOrder,
+  });
 
   final List<Album> albums;
   final String query;
+  final AlbumSortBy sortBy;
+  final SortOrder sortOrder;
+  final AlbumGroupBy groupBy;
+  final SortOrder groupOrder;
 
   @override
   Widget build(BuildContext context) {
@@ -95,10 +171,53 @@ class _AlbumList extends StatelessWidget {
       return Center(child: Text('No Albums match "$query".'));
     }
 
+    final groups = groupAlbums(
+      filtered,
+      groupBy: groupBy,
+      order: groupOrder,
+      currentSortBy: sortBy,
+    )
+        .map(
+          (group) => AlbumGroup(
+            id: group.id,
+            name: group.name,
+            albums: sortAlbums(group.albums, sortBy: sortBy, order: sortOrder),
+          ),
+        )
+        .toList();
+
     return ListView.builder(
       padding: const EdgeInsets.all(16),
-      itemCount: filtered.length,
-      itemBuilder: (context, index) => _AlbumCard(album: filtered[index]),
+      itemCount: groups.length,
+      itemBuilder: (context, index) => _AlbumGroupSection(group: groups[index]),
+    );
+  }
+}
+
+class _AlbumGroupSection extends StatelessWidget {
+  const _AlbumGroupSection({required this.group});
+
+  final AlbumGroup group;
+
+  @override
+  Widget build(BuildContext context) {
+    // AlbumGroupBy.none always yields one group named "Albums" - showing
+    // that as a header would just be noise, not information.
+    final showHeader = group.id != 'albums';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (showHeader)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8, top: 4),
+            child: Text(
+              group.name,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
+        ...group.albums.map((album) => _AlbumCard(album: album)),
+      ],
     );
   }
 }

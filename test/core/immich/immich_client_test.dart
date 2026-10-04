@@ -125,6 +125,8 @@ void main() {
         'id': 'album-1',
         'albumName': 'Summer 2020',
         'assetCount': 42,
+        'createdAt': '2020-06-01T00:00:00.000Z',
+        'updatedAt': '2020-08-31T00:00:00.000Z',
         'startDate': '2020-06-01T00:00:00.000Z',
         'endDate': '2020-08-31T00:00:00.000Z',
         // Real AlbumResponseDtos carry no `owner` field - the first
@@ -169,6 +171,8 @@ void main() {
       'id': 'album-1',
       'albumName': 'Summer 2020',
       'assetCount': 1,
+      'createdAt': '2020-06-01T00:00:00.000Z',
+      'updatedAt': '2020-06-01T00:00:00.000Z',
       'albumUsers': [
         {'user': _user('user-michal', 'Michal'), 'role': 'editor'},
       ],
