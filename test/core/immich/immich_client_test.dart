@@ -382,6 +382,37 @@ void main() {
     });
   });
 
+  group('originalBytes', () {
+    final bytes = [0xFF, 0xD8, 0xFF, 0xD9];
+
+    test('returns the bytes the server served', () async {
+      transport.stubBytes('/assets/asset-1/original', bytes);
+
+      final result = await client.originalBytes(apiKey: 'secret', assetId: 'asset-1');
+
+      expect(result, bytes);
+    });
+
+    test('hits the original endpoint with no size query', () async {
+      transport.stubBytes('/assets/asset-1/original', bytes);
+
+      await client.originalBytes(apiKey: 'secret', assetId: 'asset-1');
+
+      expect(transport.lastRequest.path, '/assets/asset-1/original');
+      expect(transport.lastRequest.query, isEmpty);
+      expect(transport.lastRequest.headers['x-api-key'], 'secret');
+    });
+
+    test('a 401 is a rejected key, same as any other endpoint', () async {
+      transport.stubBytes('/assets/asset-1/original', bytes, statusCode: 401);
+
+      await expectLater(
+        client.originalBytes(apiKey: 'secret', assetId: 'asset-1'),
+        throwsA(isA<ApiKeyRejected>()),
+      );
+    });
+  });
+
   group('failures are distinguishable', () {
     test('an unreachable server is not a rejected key', () async {
       transport.stubUnreachable('connection refused');

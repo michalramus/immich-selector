@@ -10,8 +10,9 @@ import 'transport.dart';
 
 /// Which rendition of an Asset's media to fetch.
 ///
-/// Matches Immich's `size` query values on the thumbnail endpoint; `fullsize`
-/// and zoom-past-100% originals are not needed yet, so they are not modelled.
+/// Matches Immich's `size` query values on the thumbnail endpoint. Full
+/// resolution for zoom past 100% is a separate endpoint — see
+/// [ImmichClient.originalBytes].
 enum ThumbnailSize {
   thumbnail,
   preview;
@@ -152,6 +153,32 @@ class ImmichClient {
       method: 'GET',
       path: '/assets/$assetId/thumbnail',
       query: {'size': size._queryValue},
+      headers: {_apiKeyHeader: apiKey},
+    );
+
+    final TransportBytes response;
+    try {
+      response = await transport.sendBytes(request);
+    } on TransportUnreachable catch (e) {
+      throw ServerUnreachable(e.cause);
+    }
+    _checkStatus(
+      request,
+      response.statusCode,
+      () => '<${response.bytes.length} bytes>',
+    );
+    return response.bytes;
+  }
+
+  /// The raw bytes of one Asset's original, full-resolution file — fetched
+  /// only once the Reviewer zooms past 100% (ADR: media and caching).
+  Future<List<int>> originalBytes({
+    required String apiKey,
+    required String assetId,
+  }) async {
+    final request = TransportRequest(
+      method: 'GET',
+      path: '/assets/$assetId/original',
       headers: {_apiKeyHeader: apiKey},
     );
 
