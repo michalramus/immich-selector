@@ -72,7 +72,12 @@ class MarksService {
 
   final AppDatabase _db;
   final Map<String, MarkState> _current = {};
-  final List<_UndoEntry> _undo = [];
+
+  /// Each element is one logical action's full set of previous-states: length
+  /// 1 for `toggleKeep`/a single-Asset bulk call, length N for a real bulk
+  /// action — so one `undo()` pop always reverses one whole action, never
+  /// half of it.
+  final List<List<_UndoEntry>> _undo = [];
   late final StreamSubscription<List<MarkRow>> _subscription;
 
   Stream<Map<String, MarkState>> watchMarks() => _db.watchMarks().map(
@@ -89,11 +94,64 @@ class MarksService {
     final previous = _current[assetId] ?? MarkState.unreviewed;
     final next = MarkState(kept: !previous.kept, reviewed: previous.reviewed || !previous.kept);
     _current[assetId] = next;
-    _undo.add(_UndoEntry(assetId, previous));
+    _undo.add([_UndoEntry(assetId, previous)]);
     try {
       await _db.setKept(assetId, next.kept);
     } catch (_) {
       _current[assetId] = previous;
+      _undo.removeLast();
+      rethrow;
+    }
+  }
+
+  /// Sets Keep across every Asset in [assetIds] as one action: `true` marks
+  /// all of them Keep (and so Reviewed); `false` clears Keep but leaves
+  /// Reviewed as each Asset's own, same as `toggleKeep`'s "off" branch —
+  /// clearing Keep makes a Reviewed Asset a Discard, never silently
+  /// Unreviewed.
+  Future<void> setKeptBulk(Iterable<String> assetIds, {required bool kept}) => _applyBulk(
+    assetIds,
+    (previous) => kept
+        ? const MarkState(kept: true, reviewed: true)
+        : MarkState(kept: false, reviewed: previous.reviewed),
+  );
+
+  /// Marks every Asset in [assetIds] Reviewed without touching Keep — `R`,
+  /// for Assets judged Discard straight from the grid.
+  Future<void> markSelectionReviewed(Iterable<String> assetIds) =>
+      _applyBulk(assetIds, (previous) => MarkState(kept: previous.kept, reviewed: true));
+
+  /// Resets every Asset in [assetIds] fully to Unreviewed, Keep included —
+  /// `shift+R`, so a second look is a genuinely fresh judgement rather than
+  /// one Dwell away from silently re-confirming the old Keep.
+  Future<void> markSelectionUnreviewed(Iterable<String> assetIds) =>
+      _applyBulk(assetIds, (_) => MarkState.unreviewed);
+
+  /// Applies [transform] to every Asset in [assetIds] against this service's
+  /// own tracked state, as one undo step and one DB transaction.
+  Future<void> _applyBulk(
+    Iterable<String> assetIds,
+    MarkState Function(MarkState previous) transform,
+  ) async {
+    final previousStates = <String, MarkState>{};
+    final nextStates = <String, MarkState>{};
+    for (final id in assetIds) {
+      final previous = _current[id] ?? MarkState.unreviewed;
+      previousStates[id] = previous;
+      nextStates[id] = transform(previous);
+    }
+    nextStates.forEach((id, next) => _current[id] = next);
+    final group = [
+      for (final entry in previousStates.entries) _UndoEntry(entry.key, entry.value),
+    ];
+    _undo.add(group);
+    try {
+      await _db.restoreMarksBulk({
+        for (final entry in nextStates.entries)
+          entry.key: (kept: entry.value.kept, reviewed: entry.value.reviewed),
+      });
+    } catch (_) {
+      previousStates.forEach((id, previous) => _current[id] = previous);
       _undo.removeLast();
       rethrow;
     }
@@ -115,19 +173,29 @@ class MarksService {
     }
   }
 
-  /// Reverses the last [toggleKeep], restoring exactly the state it
-  /// overwrote — including back to fully Unreviewed, if that Keep is what
-  /// earned Reviewed in the first place.
+  /// Reverses the last action — [toggleKeep] or a bulk action — restoring
+  /// exactly the state(s) it overwrote, as the one step it was applied in.
+  /// For [toggleKeep] that includes back to fully Unreviewed, if that Keep
+  /// is what earned Reviewed in the first place.
   Future<void> undo() async {
     if (_undo.isEmpty) return;
-    final entry = _undo.removeLast();
-    final beforeUndo = _current[entry.assetId] ?? MarkState.unreviewed;
-    _current[entry.assetId] = entry.previous;
+    final group = _undo.removeLast();
+    final beforeUndo = {
+      for (final entry in group) entry.assetId: _current[entry.assetId] ?? MarkState.unreviewed,
+    };
+    for (final entry in group) {
+      _current[entry.assetId] = entry.previous;
+    }
     try {
-      await _db.restoreMark(entry.assetId, kept: entry.previous.kept, reviewed: entry.previous.reviewed);
+      await _db.restoreMarksBulk({
+        for (final entry in group)
+          entry.assetId: (kept: entry.previous.kept, reviewed: entry.previous.reviewed),
+      });
     } catch (_) {
-      _current[entry.assetId] = beforeUndo;
-      _undo.add(entry);
+      for (final entry in group) {
+        _current[entry.assetId] = beforeUndo[entry.assetId]!;
+      }
+      _undo.add(group);
       rethrow;
     }
   }

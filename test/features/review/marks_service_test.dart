@@ -107,6 +107,68 @@ void main() {
     },
   );
 
+  test('setKeptBulk(true) marks every Asset Keep and Reviewed', () async {
+    await marks.setKeptBulk(['asset-1', 'asset-2'], kept: true);
+
+    final all = await current();
+    expect(all['asset-1']!.kept, isTrue);
+    expect(all['asset-1']!.reviewed, isTrue);
+    expect(all['asset-2']!.kept, isTrue);
+    expect(all['asset-2']!.reviewed, isTrue);
+  });
+
+  test('setKeptBulk(false) clears Keep but leaves Reviewed as it was', () async {
+    await marks.setKeptBulk(['asset-1', 'asset-2'], kept: true);
+
+    await marks.setKeptBulk(['asset-1', 'asset-2'], kept: false);
+
+    final all = await current();
+    expect(all['asset-1']!.kept, isFalse);
+    expect(all['asset-1']!.reviewed, isTrue, reason: 'becomes Discard, not Unreviewed');
+    expect(all['asset-2']!.kept, isFalse);
+    expect(all['asset-2']!.reviewed, isTrue);
+  });
+
+  test('markSelectionReviewed sets Reviewed without touching Keep', () async {
+    await marks.setKeptBulk(['asset-1'], kept: true);
+
+    await marks.markSelectionReviewed(['asset-1', 'asset-2']);
+
+    final all = await current();
+    expect(all['asset-1']!.kept, isTrue, reason: 'Keep is untouched by R');
+    expect(all['asset-1']!.reviewed, isTrue);
+    expect(all['asset-2']!.kept, isFalse);
+    expect(all['asset-2']!.reviewed, isTrue);
+  });
+
+  test('markSelectionUnreviewed resets fully, clearing Keep too', () async {
+    await marks.setKeptBulk(['asset-1'], kept: true);
+
+    await marks.markSelectionUnreviewed(['asset-1', 'asset-2']);
+
+    final all = await current();
+    expect(all['asset-1']!.kept, isFalse, reason: 'shift+R forces a genuinely fresh look');
+    expect(all['asset-1']!.reviewed, isFalse);
+    expect(all['asset-2']!.kept, isFalse);
+    expect(all['asset-2']!.reviewed, isFalse);
+  });
+
+  test('one undo() call fully reverses a multi-Asset bulk action', () async {
+    await marks.setKeptBulk(['asset-1', 'asset-2', 'asset-3'], kept: true);
+    expect(marks.canUndo, isTrue);
+
+    await marks.undo();
+
+    final all = await current();
+    expect(all['asset-1']?.kept ?? false, isFalse);
+    expect(all['asset-1']?.reviewed ?? false, isFalse);
+    expect(all['asset-2']?.kept ?? false, isFalse);
+    expect(all['asset-2']?.reviewed ?? false, isFalse);
+    expect(all['asset-3']?.kept ?? false, isFalse);
+    expect(all['asset-3']?.reviewed ?? false, isFalse);
+    expect(marks.canUndo, isFalse, reason: 'the whole bulk action was one undo step');
+  });
+
   test(
     'a fresh instance sees already-persisted marks rather than defaulting '
     'everything to Unreviewed',
