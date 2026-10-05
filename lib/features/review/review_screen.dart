@@ -78,6 +78,18 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
   bool get _wantsOriginal => _zoomScale > 1.0;
 
   @override
+  void didUpdateWidget(_ReviewBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The zoom *level* deliberately persists across Assets (see the field
+    // doc above), but a pan offset is specific to whatever corner of the
+    // old image was being inspected — carrying it over would show the new
+    // Asset off-centre instead of newly-current and framed the same way.
+    if (oldWidget.state.currentIndex != widget.state.currentIndex) {
+      _recenter();
+    }
+  }
+
+  @override
   void dispose() {
     _transform.dispose();
     super.dispose();
@@ -93,7 +105,12 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
 
   void _setZoom(double scale) {
     setState(() => _zoomScale = scale);
-    _transform.value = Matrix4.identity()..scaleByDouble(scale, scale, scale, 1);
+    _recenter();
+  }
+
+  void _recenter() {
+    _transform.value = Matrix4.identity()
+      ..scaleByDouble(_zoomScale, _zoomScale, _zoomScale, 1);
   }
 
   @override
