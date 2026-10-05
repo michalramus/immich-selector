@@ -574,6 +574,7 @@ class _FilmstripState extends ConsumerState<_Filmstrip> {
           thumbnailProvider(album.viewingAccountId, entry.assetId),
         );
         final isCurrent = entry.assetId == currentId;
+        final isSelected = widget.state.selectedIndices.contains(absoluteIndex);
         final mark = widget.marks[entry.assetId] ?? MarkState.unreviewed;
 
         return GestureDetector(
@@ -622,6 +623,18 @@ class _FilmstripState extends ConsumerState<_Filmstrip> {
                     color: mark.kept
                         ? Colors.green.withValues(alpha: 0.35)
                         : Colors.black.withValues(alpha: 0.45),
+                  ),
+                // A second, independent channel for the Selection, same as
+                // the grid: shift+arrows/cmd+click/a rubber-band drag in the
+                // grid can select more than one entry, and that selection
+                // must stay visible here too, not just on whichever one is
+                // current.
+                if (isSelected)
+                  ColoredBox(
+                    key: const Key('filmstrip-tile-selected'),
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.primary.withValues(alpha: 0.25),
                   ),
                 if (mark.kept)
                   const Positioned(

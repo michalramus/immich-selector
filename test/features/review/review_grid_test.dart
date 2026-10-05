@@ -407,6 +407,26 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('the filmstrip highlights every selected entry, not just current', (
+    tester,
+  ) async {
+    final container = await buildContainer();
+    final album = stubAlbum(5);
+    await pumpReviewScreen(tester, container, album);
+
+    await pressShift(tester, LogicalKeyboardKey.arrowRight);
+    await pressShift(tester, LogicalKeyboardKey.arrowRight);
+    expect(selectionCountText(tester), '3 selected');
+
+    expect(
+      find.byKey(const Key('filmstrip-tile-selected')),
+      findsNWidgets(3),
+      reason: 'all three selected entries should be highlighted, not just current',
+    );
+
+    await unmount(tester);
+  });
+
   testWidgets(
     'a rubber-band drag "backwards" lands current where it was released',
     (tester) async {
