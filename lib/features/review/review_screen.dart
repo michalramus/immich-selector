@@ -610,8 +610,15 @@ class _FilmstripState extends ConsumerState<_Filmstrip> {
             margin: const EdgeInsets.all(4),
             decoration: BoxDecoration(
               border: Border.all(
+                // Current gets a full-strength border; a selected-but-not-
+                // current entry gets the same colour at half strength, so a
+                // multi-Asset selection reads clearly on its own rather than
+                // only via the (easy-to-miss-on-a-bright-thumbnail) tint
+                // below.
                 color: isCurrent
                     ? Theme.of(context).colorScheme.primary
+                    : isSelected
+                    ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.6)
                     : Colors.transparent,
                 width: 3,
               ),
@@ -644,7 +651,7 @@ class _FilmstripState extends ConsumerState<_Filmstrip> {
                     key: const Key('filmstrip-tile-selected'),
                     color: Theme.of(
                       context,
-                    ).colorScheme.primary.withValues(alpha: 0.25),
+                    ).colorScheme.primary.withValues(alpha: 0.4),
                   ),
                 if (mark.kept)
                   const Positioned(
@@ -938,8 +945,14 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
       margin: const EdgeInsets.all(2),
       decoration: BoxDecoration(
         border: Border.all(
+          // Current gets a full-strength border; a selected-but-not-current
+          // tile gets the same colour at half strength, so a multi-Asset
+          // selection reads clearly on its own rather than only via the
+          // (easy-to-miss-on-a-bright-thumbnail) tint below.
           color: isCurrent
               ? Theme.of(context).colorScheme.primary
+              : isSelected
+              ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.6)
               : Colors.transparent,
           width: 3,
         ),
@@ -964,7 +977,7 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
             ColoredBox(
               key: const Key('grid-tile-selected'),
               color: Theme.of(context).colorScheme.primary
-                  .withValues(alpha: 0.25),
+                  .withValues(alpha: 0.4),
             ),
           if (mark.kept)
             const Positioned(
