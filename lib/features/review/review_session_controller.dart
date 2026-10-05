@@ -75,23 +75,6 @@ class ReviewSessionState {
     return null;
   }
 
-  /// The first absolute Review Set index in the filmstrip's [radius]-wide
-  /// window — shared with [filmstripWindow] so a caller mapping a tile back
-  /// to its real index can't drift out of sync with what's actually shown.
-  int filmstripStart(int radius) {
-    if (reviewSet.isEmpty) return 0;
-    return (currentIndex - radius).clamp(0, reviewSet.length - 1);
-  }
-
-  /// The filmstrip's visible entries: up to [radius] on each side of the
-  /// current position, clamped at the Review Set's ends rather than thrown.
-  List<ReviewEntry> filmstripWindow(int radius) {
-    if (reviewSet.isEmpty) return const [];
-    final start = filmstripStart(radius);
-    final end = (currentIndex + radius).clamp(0, reviewSet.length - 1);
-    return reviewSet.entries.sublist(start, end + 1);
-  }
-
   /// A plain move: collapses the selection to just the new position, same as
   /// clicking a single Asset.
   ReviewSessionState _moved(int newIndex, ReviewDirection direction) =>

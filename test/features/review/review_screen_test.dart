@@ -300,6 +300,36 @@ void main() {
   });
 
   testWidgets(
+    'dragging the filmstrip reveals Assets far beyond the current position',
+    (tester) async {
+      final container = await buildContainer();
+      // More than the old fixed window (a radius of 15 either side, so 31
+      // entries) ever rendered — regression coverage for that window
+      // trapping a scroll/drag at its edge instead of reaching the actual
+      // end of the Review Set.
+      final album = stubAlbum(50);
+      await pumpReviewScreen(tester, container, album);
+
+      expect(find.byKey(const Key('filmstrip-tile-asset-49')), findsNothing);
+
+      const tileExtent = 104.0;
+      await tester.drag(
+        find.byType(ListView),
+        const Offset(-50 * tileExtent, 0),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('filmstrip-tile-asset-49')),
+        findsOne,
+        reason: 'the last Asset should be reachable by scrolling alone',
+      );
+
+      await unmount(tester);
+    },
+  );
+
+  testWidgets(
     'right-click a filmstrip thumbnail selects it and opens the menu',
     (tester) async {
       final container = await buildContainer();

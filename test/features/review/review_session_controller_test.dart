@@ -143,60 +143,6 @@ void main() {
     );
   });
 
-  group('filmstripWindow', () {
-    test('clamps at the start', () async {
-      final album = stubAlbum(10);
-      await container.read(reviewSessionProvider(album).future);
-      final state = container.read(reviewSessionProvider(album)).value!;
-
-      expect(state.filmstripWindow(3).map((e) => e.assetId), [
-        'asset-0',
-        'asset-1',
-        'asset-2',
-        'asset-3',
-      ]);
-    });
-
-    test('centres in the middle', () async {
-      final album = stubAlbum(10);
-      final notifier = container.read(reviewSessionProvider(album).notifier);
-      await container.read(reviewSessionProvider(album).future);
-      for (var i = 0; i < 5; i++) {
-        await notifier.next();
-      }
-
-      final state = container.read(reviewSessionProvider(album)).value!;
-      expect(state.currentIndex, 5);
-      expect(state.filmstripWindow(3).map((e) => e.assetId), [
-        'asset-2',
-        'asset-3',
-        'asset-4',
-        'asset-5',
-        'asset-6',
-        'asset-7',
-        'asset-8',
-      ]);
-    });
-
-    test('clamps at the end', () async {
-      final album = stubAlbum(10);
-      final notifier = container.read(reviewSessionProvider(album).notifier);
-      await container.read(reviewSessionProvider(album).future);
-      for (var i = 0; i < 20; i++) {
-        await notifier.next();
-      }
-
-      final state = container.read(reviewSessionProvider(album)).value!;
-      expect(state.currentIndex, 9);
-      expect(state.filmstripWindow(3).map((e) => e.assetId), [
-        'asset-6',
-        'asset-7',
-        'asset-8',
-        'asset-9',
-      ]);
-    });
-  });
-
   group('prefetch', () {
     test('after next(), fetches 30 Assets ahead but none behind', () async {
       final album = stubAlbum(60);

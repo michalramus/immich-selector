@@ -110,10 +110,6 @@ class ReviewScreen extends ConsumerWidget {
 
   final Album album;
 
-  /// How many entries on each side of the current position the filmstrip
-  /// shows — see [ReviewSessionState.filmstripWindow].
-  static const _filmstripRadius = 15;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(reviewSessionProvider(album));
@@ -532,13 +528,9 @@ class _FilmstripState extends ConsumerState<_Filmstrip> {
   /// Asset the Reviewer is actually looking at off-screen.
   void _scrollToCurrent({bool animate = true}) {
     if (!_controller.hasClients) return;
-    final window = widget.state.filmstripWindow(ReviewScreen._filmstripRadius);
-    final currentId = widget.state.current.assetId;
-    final localIndex = window.indexWhere((e) => e.assetId == currentId);
-    if (localIndex < 0) return;
-
     final viewport = _controller.position.viewportDimension;
-    final target = (localIndex * _tileExtent) - (viewport - _tileExtent) / 2;
+    final target =
+        (widget.state.currentIndex * _tileExtent) - (viewport - _tileExtent) / 2;
     final clamped = target.clamp(0.0, _controller.position.maxScrollExtent);
 
     if (animate) {
@@ -554,8 +546,7 @@ class _FilmstripState extends ConsumerState<_Filmstrip> {
 
   @override
   Widget build(BuildContext context) {
-    final start = widget.state.filmstripStart(ReviewScreen._filmstripRadius);
-    final window = widget.state.filmstripWindow(ReviewScreen._filmstripRadius);
+    final reviewSet = widget.state.reviewSet;
     final currentId = widget.state.current.assetId;
     final album = widget.album;
     final notifier = ref.read(reviewSessionProvider(album).notifier);
@@ -564,12 +555,18 @@ class _FilmstripState extends ConsumerState<_Filmstrip> {
       controller: _controller,
       scrollDirection: Axis.horizontal,
       itemExtent: _tileExtent,
-      // Bounded to the window, not the whole Review Set, so a Set of tens of
-      // thousands of Assets never builds more than a few dozen tiles.
-      itemCount: window.length,
-      itemBuilder: (context, index) {
-        final entry = window[index];
-        final absoluteIndex = start + index;
+      // A fixed itemExtent lets ListView.builder compute exactly which
+      // indices are visible for any scroll offset, so it only ever builds
+      // (and only ever watches a thumbnailProvider for) what's actually on
+      // screen — a Review Set of tens of thousands of Assets is just as
+      // cheap to scroll through as one of ten. Bounding this to a window
+      // around currentIndex, as earlier code did, actually made things
+      // worse: dragging the scrollbar could run clean off the end of that
+      // window with nothing beyond it to scroll to, well short of the
+      // Review Set's actual end.
+      itemCount: reviewSet.length,
+      itemBuilder: (context, absoluteIndex) {
+        final entry = reviewSet.entries[absoluteIndex];
         final thumbnail = ref.watch(
           thumbnailProvider(album.viewingAccountId, entry.assetId),
         );
@@ -606,6 +603,7 @@ class _FilmstripState extends ConsumerState<_Filmstrip> {
             showSelectionContextMenu(context, details.globalPosition, notifier);
           },
           child: Container(
+            key: Key('filmstrip-tile-${entry.assetId}'),
             width: 96,
             margin: const EdgeInsets.all(4),
             decoration: BoxDecoration(
