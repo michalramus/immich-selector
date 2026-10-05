@@ -48,8 +48,12 @@ void main() {
         diskImageCacheProvider.overrideWith((ref) async => InMemoryImageCache()),
       ],
     );
-    addTearDown(container.dispose);
+    // Order matters: container.dispose() must run before db.close() (so
+    // LIFO means db.close() is registered first) — marksProvider holds a
+    // live drift watch-subscription that needs to be cancelled cleanly by
+    // disposing the container before the connection underneath it closes.
     addTearDown(() => db.close());
+    addTearDown(container.dispose);
 
     transport.stubJson('/server/version', supportedServer);
     await container.read(accountsServiceProvider).setServerUrl('https://immich.example');
