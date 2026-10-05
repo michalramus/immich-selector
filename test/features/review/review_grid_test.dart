@@ -213,6 +213,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> shiftClickAt(WidgetTester tester, Offset position) async {
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
+    await tester.tapAt(position);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+    await tester.pumpAndSettle();
+  }
+
   /// The grid's own tile size (`_ReviewGridState._targetTileExtent`); the
   /// default test surface is 800 wide, so this always yields 5 columns.
   const tileExtent = 160.0;
@@ -310,6 +317,77 @@ void main() {
       '1 selected',
       reason: 'toggled back off',
     );
+
+    await unmount(tester);
+  });
+
+  testWidgets('shift+click extends the selection as a range, from the anchor', (
+    tester,
+  ) async {
+    final container = await buildContainer();
+    final album = stubAlbum(5);
+    await pumpReviewScreen(tester, container, album);
+    await pressKey(tester, LogicalKeyboardKey.keyG);
+
+    final topLeft = tester.getTopLeft(find.byType(GridView));
+
+    await shiftClickAt(tester, tileCentre(topLeft, 3, 5));
+    expect(
+      selectionCountText(tester),
+      '4 selected',
+      reason: 'range from the anchor (asset-0) through tile 3',
+    );
+
+    // A second shift+click re-extends from the SAME anchor, same as
+    // shift+arrow — it doesn't chain off wherever the last shift+click left
+    // off.
+    await shiftClickAt(tester, tileCentre(topLeft, 1, 5));
+    expect(selectionCountText(tester), '2 selected');
+
+    await unmount(tester);
+  });
+
+  /// The filmstrip's own tile size (`_FilmstripState._tileExtent`); the
+  /// filmstrip shows the Review Set from its start when every entry fits in
+  /// the window (radius 15), so tile index == absolute index here.
+  const filmstripTileExtent = 104.0;
+
+  Offset filmstripTileCentre(Offset topLeft, int index) =>
+      topLeft + Offset(index * filmstripTileExtent + filmstripTileExtent / 2, 48);
+
+  testWidgets('cmd+click toggles a filmstrip tile into the selection', (
+    tester,
+  ) async {
+    final container = await buildContainer();
+    final album = stubAlbum(5);
+    await pumpReviewScreen(tester, container, album);
+
+    final topLeft = tester.getTopLeft(find.byType(ListView));
+
+    await cmdClickAt(tester, filmstripTileCentre(topLeft, 2));
+    expect(
+      selectionCountText(tester),
+      '2 selected',
+      reason: 'asset-0 plus the cmd-clicked tile',
+    );
+
+    await cmdClickAt(tester, filmstripTileCentre(topLeft, 2));
+    expect(selectionCountText(tester), '1 selected', reason: 'toggled back off');
+
+    await unmount(tester);
+  });
+
+  testWidgets('shift+click extends the selection as a range in the filmstrip', (
+    tester,
+  ) async {
+    final container = await buildContainer();
+    final album = stubAlbum(5);
+    await pumpReviewScreen(tester, container, album);
+
+    final topLeft = tester.getTopLeft(find.byType(ListView));
+
+    await shiftClickAt(tester, filmstripTileCentre(topLeft, 3));
+    expect(selectionCountText(tester), '4 selected');
 
     await unmount(tester);
   });

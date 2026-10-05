@@ -272,6 +272,18 @@ class ReviewSession extends _$ReviewSession {
   Future<void> extendSelectionPrevious() =>
       _extendSelection(-1, ReviewDirection.backward);
 
+  /// shift+click: extends the selection from the anchor through to [index]
+  /// in one jump — the mouse equivalent of [extendSelectionNext]/
+  /// [extendSelectionPrevious], for an arbitrary target rather than one step.
+  Future<void> extendSelectionTo(int index) {
+    final current = state.value;
+    if (current == null || current.reviewSet.isEmpty) return Future.value();
+    final direction = index >= current.currentIndex
+        ? ReviewDirection.forward
+        : ReviewDirection.backward;
+    return _apply(index, direction, (c, i, d) => c._extended(i, d));
+  }
+
   /// cmd+click: adds [index] to the selection, or removes it if already
   /// selected, without touching any other selected index.
   Future<void> toggleIndexSelection(int index) {

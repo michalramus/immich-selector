@@ -578,12 +578,22 @@ class _FilmstripState extends ConsumerState<_Filmstrip> {
         final mark = widget.marks[entry.assetId] ?? MarkState.unreviewed;
 
         return GestureDetector(
-          // A plain click jumps straight to this Asset — same "collapse
-          // selection to just this index and move there" job replaceSelection
-          // already does for a grid click, reused rather than duplicated.
-          onTap: () => notifier.replaceSelection({
-            absoluteIndex,
-          }, current: absoluteIndex),
+          // A plain click jumps straight to this Asset, collapsing the
+          // selection to just it; cmd+click and shift+click do the same
+          // toggle/range-extend the grid's mouse gestures give, so a
+          // selection can be built from the filmstrip without switching to
+          // the grid first.
+          onTap: () {
+            if (HardwareKeyboard.instance.isMetaPressed) {
+              notifier.toggleIndexSelection(absoluteIndex);
+            } else if (HardwareKeyboard.instance.isShiftPressed) {
+              notifier.extendSelectionTo(absoluteIndex);
+            } else {
+              notifier.replaceSelection({
+                absoluteIndex,
+              }, current: absoluteIndex);
+            }
+          },
           // Right-click an unselected thumbnail to act on just it, same
           // "right-click selects first" convention as the grid; right-click
           // one already in the selection to act on the whole thing.
@@ -778,11 +788,15 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
 
   void _onPanDown(DragDownDetails details) {
     final point = _toContent(details.localPosition);
+    final notifier = ref.read(reviewSessionProvider(widget.album).notifier);
     if (HardwareKeyboard.instance.isMetaPressed) {
       _dragStart = null;
-      ref
-          .read(reviewSessionProvider(widget.album).notifier)
-          .toggleIndexSelection(_indexAtContent(point));
+      notifier.toggleIndexSelection(_indexAtContent(point));
+      return;
+    }
+    if (HardwareKeyboard.instance.isShiftPressed) {
+      _dragStart = null;
+      notifier.extendSelectionTo(_indexAtContent(point));
       return;
     }
     _dragStart = point;
