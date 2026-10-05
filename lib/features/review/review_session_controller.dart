@@ -9,7 +9,6 @@ import '../accounts/accounts_providers.dart';
 import '../sources/album.dart';
 import 'dwell_tracker.dart';
 import 'marks_providers.dart';
-import 'marks_service.dart';
 import 'review_set.dart';
 import 'review_set_builder.dart';
 
@@ -153,10 +152,7 @@ class ReviewSession extends _$ReviewSession {
   Future<void> toggleKeep() async {
     final current = state.value;
     if (current == null) return;
-    final assetId = current.current.assetId;
-    final marks = ref.read(marksProvider).value ?? const {};
-    final previous = marks[assetId] ?? MarkState.unreviewed;
-    await ref.read(marksServiceProvider).toggleKeep(assetId, previous);
+    await ref.read(marksServiceProvider).toggleKeep(current.current.assetId);
   }
 
   /// Reverses the last Keep toggle, wherever in the app it happened.

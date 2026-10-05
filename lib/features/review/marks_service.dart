@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../../core/db/app_database.dart';
 import 'review_set.dart';
 
@@ -49,11 +51,29 @@ ReviewCounts computeReviewCounts(ReviewSet reviewSet, Map<String, MarkState> mar
 
 /// Keep/Reviewed marks for every Asset, written to the local database as
 /// they're made (ADR-0003), independent of any one Review Session.
+///
+/// Mirrors the database into [_current]: seeded from [AppDatabase.watchMarks]
+/// so a fresh instance starts from whatever is already persisted (otherwise
+/// a cold start would default every Asset to Unreviewed and double-Keep one
+/// already Kept from a previous run), then kept ahead of it optimistically on
+/// every local write. Without that second part, two `toggleKeep` calls close
+/// enough together — OS key-repeat holding `space` down, for instance — could
+/// both read the same not-yet-updated snapshot of `watchMarks()` (the drift
+/// stream round-trips through its own isolate) and compute the same
+/// "previous" state, turning a toggle-off into a no-op.
 class MarksService {
-  MarksService({required AppDatabase database}) : _db = database;
+  MarksService({required AppDatabase database}) : _db = database {
+    _subscription = _db.watchMarks().listen((rows) {
+      for (final row in rows) {
+        _current[row.assetId] = MarkState(kept: row.kept, reviewed: row.reviewed);
+      }
+    });
+  }
 
   final AppDatabase _db;
+  final Map<String, MarkState> _current = {};
   final List<_UndoEntry> _undo = [];
+  late final StreamSubscription<List<MarkRow>> _subscription;
 
   Stream<Map<String, MarkState>> watchMarks() => _db.watchMarks().map(
     (rows) => {for (final row in rows) row.assetId: MarkState(kept: row.kept, reviewed: row.reviewed)},
@@ -61,18 +81,39 @@ class MarksService {
 
   bool get canUndo => _undo.isNotEmpty;
 
-  /// Toggles Keep on [assetId]. [previous] is the caller's already-known
-  /// current state (from the live marks map) — this never reads the database
-  /// first, so it can't race with another write the way a read-then-write
-  /// would.
-  Future<void> toggleKeep(String assetId, MarkState previous) async {
+  void dispose() => _subscription.cancel();
+
+  /// Toggles Keep on [assetId], against this service's own tracked state —
+  /// see the class doc for why that's safer than a caller-supplied snapshot.
+  Future<void> toggleKeep(String assetId) async {
+    final previous = _current[assetId] ?? MarkState.unreviewed;
+    final next = MarkState(kept: !previous.kept, reviewed: previous.reviewed || !previous.kept);
+    _current[assetId] = next;
     _undo.add(_UndoEntry(assetId, previous));
-    await _db.setKept(assetId, !previous.kept);
+    try {
+      await _db.setKept(assetId, next.kept);
+    } catch (_) {
+      _current[assetId] = previous;
+      _undo.removeLast();
+      rethrow;
+    }
   }
 
   /// Earns Reviewed by Dwell (ADR-0004). Never pushed to the undo stack —
-  /// it's not a mark the Reviewer made, just time passing.
-  Future<void> markReviewed(String assetId) => _db.markReviewed(assetId);
+  /// it's not a mark the Reviewer made, just time passing. Errors are
+  /// swallowed, same as prefetch: a missed Dwell write costs only a re-dwell
+  /// later, never correctness, and this must never crash the app from a bare
+  /// `Timer` callback with nothing awaiting it.
+  Future<void> markReviewed(String assetId) async {
+    final previous = _current[assetId] ?? MarkState.unreviewed;
+    if (previous.reviewed) return;
+    _current[assetId] = MarkState(kept: previous.kept, reviewed: true);
+    try {
+      await _db.markReviewed(assetId);
+    } catch (_) {
+      _current[assetId] = previous;
+    }
+  }
 
   /// Reverses the last [toggleKeep], restoring exactly the state it
   /// overwrote — including back to fully Unreviewed, if that Keep is what
@@ -80,7 +121,15 @@ class MarksService {
   Future<void> undo() async {
     if (_undo.isEmpty) return;
     final entry = _undo.removeLast();
-    await _db.restoreMark(entry.assetId, kept: entry.previous.kept, reviewed: entry.previous.reviewed);
+    final beforeUndo = _current[entry.assetId] ?? MarkState.unreviewed;
+    _current[entry.assetId] = entry.previous;
+    try {
+      await _db.restoreMark(entry.assetId, kept: entry.previous.kept, reviewed: entry.previous.reviewed);
+    } catch (_) {
+      _current[entry.assetId] = beforeUndo;
+      _undo.add(entry);
+      rethrow;
+    }
   }
 }
 
