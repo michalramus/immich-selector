@@ -1,4 +1,5 @@
 import 'package:drift/native.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -458,6 +459,31 @@ void main() {
       await tester.pump(dwellDuration);
       await tester.pumpAndSettle();
       expect(countsText(tester), 'Keep 1 · Discard 1 · Unreviewed 1');
+
+      await unmount(tester);
+    },
+  );
+
+  testWidgets(
+    'right-click on the image opens a menu that acts on the selection',
+    (tester) async {
+      final container = await buildContainer();
+      final album = stubAlbum(3);
+      await pumpReviewScreen(tester, container, album);
+      // Settling the initial mount already earns asset-0 Reviewed via Dwell.
+      expect(countsText(tester), 'Keep 0 · Discard 1 · Unreviewed 2');
+
+      await tester.tapAt(
+        tester.getCenter(find.byType(InteractiveViewer)),
+        buttons: kSecondaryButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Toggle Keep (Space)'), findsOne);
+
+      await tester.tap(find.text('Toggle Keep (Space)'));
+      await tester.pumpAndSettle();
+      expect(countsText(tester), 'Keep 1 · Discard 0 · Unreviewed 2');
 
       await unmount(tester);
     },

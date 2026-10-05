@@ -39,6 +39,63 @@ Matrix4 centeredZoomMatrix(double scale, Size? viewport) {
 /// drive the same shared [ReviewSessionState].
 enum ReviewViewMode { viewer, grid }
 
+/// Right-click actions on the current selection — the mouse-driven equivalent
+/// of `space`/`R`/`shift+R`/`cmd+Z`, for whoever would rather click than
+/// learn the keymap. Each menu item names its keyboard shortcut too, so the
+/// menu doubles as a discovery path toward it.
+enum _SelectionMenuAction { toggleKeep, markReviewed, markUnreviewed, undo }
+
+/// Shows the right-click menu for the current selection at [position] (in
+/// global coordinates, as `GestureDetector`'s secondary-tap callbacks report
+/// it) and runs whichever action was chosen against [notifier] — shared by
+/// the viewer and the grid rather than built twice.
+Future<void> showSelectionContextMenu(
+  BuildContext context,
+  Offset position,
+  ReviewSession notifier,
+) async {
+  final action = await showMenu<_SelectionMenuAction>(
+    context: context,
+    position: RelativeRect.fromLTRB(
+      position.dx,
+      position.dy,
+      position.dx,
+      position.dy,
+    ),
+    items: const [
+      PopupMenuItem(
+        value: _SelectionMenuAction.toggleKeep,
+        child: Text('Toggle Keep (Space)'),
+      ),
+      PopupMenuItem(
+        value: _SelectionMenuAction.markReviewed,
+        child: Text('Mark Reviewed (R)'),
+      ),
+      PopupMenuItem(
+        value: _SelectionMenuAction.markUnreviewed,
+        child: Text('Mark Unreviewed (Shift+R)'),
+      ),
+      PopupMenuDivider(),
+      PopupMenuItem(
+        value: _SelectionMenuAction.undo,
+        child: Text('Undo (Cmd+Z)'),
+      ),
+    ],
+  );
+  switch (action) {
+    case _SelectionMenuAction.toggleKeep:
+      await notifier.toggleKeepOnSelection();
+    case _SelectionMenuAction.markReviewed:
+      await notifier.markSelectionReviewed();
+    case _SelectionMenuAction.markUnreviewed:
+      await notifier.markSelectionUnreviewed();
+    case _SelectionMenuAction.undo:
+      await notifier.undoLastMark();
+    case null:
+      break;
+  }
+}
+
 /// One culling pass over an Album's Review Set: viewer or grid, filmstrip,
 /// `→`/`←`, Keep marking with Dwell-earned Reviewed, live counts, undo,
 /// zoom, and — shared across both views — a selection with bulk actions.
@@ -250,6 +307,7 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
     final entry = state.current;
     final owner = state.ownerOf(entry.ownerId);
     final marks = ref.watch(marksProvider).value ?? const {};
+    final notifier = ref.read(reviewSessionProvider(album).notifier);
 
     // Zoom is the only binding still local to the viewer — movement,
     // selection and bulk marking are shared with the grid and live on
@@ -272,7 +330,14 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   _viewportSize = constraints.biggest;
-                  return _buildViewer(album, entry, marks[entry.assetId]);
+                  return GestureDetector(
+                    onSecondaryTapUp: (details) => showSelectionContextMenu(
+                      context,
+                      details.globalPosition,
+                      notifier,
+                    ),
+                    child: _buildViewer(album, entry, marks[entry.assetId]),
+                  );
                 },
               ),
             ),
@@ -727,6 +792,18 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
     );
   }
 
+  /// Right-click a tile already in the selection to act on the whole thing;
+  /// right-click an unselected one to act on just that tile, same as the
+  /// usual "right-click selects first" convention.
+  void _onSecondaryTapUp(TapUpDetails details) {
+    final notifier = ref.read(reviewSessionProvider(widget.album).notifier);
+    final index = _indexAtContent(_toContent(details.localPosition));
+    if (!widget.state.selectedIndices.contains(index)) {
+      notifier.replaceSelection({index}, current: index);
+    }
+    showSelectionContextMenu(context, details.globalPosition, notifier);
+  }
+
   @override
   Widget build(BuildContext context) {
     final album = widget.album;
@@ -744,6 +821,7 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
           onPanDown: _onPanDown,
           onPanUpdate: _onPanUpdate,
           onPanEnd: _onPanEnd,
+          onSecondaryTapUp: _onSecondaryTapUp,
           // Needed so _ReviewShell's shared CallbackShortcuts (arrows,
           // shift+arrows, space, R, cmd+A, cmd+Z, G) has a real descendant
           // focus node to dispatch key events from while the grid is

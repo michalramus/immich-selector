@@ -1,4 +1,5 @@
 import 'package:drift/native.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,12 +19,73 @@ import '../../support/in_memory_image_cache.dart';
 /// A minimal valid 1x1 transparent PNG — see review_screen_test.dart's own
 /// copy of this constant for why.
 const _onePixelPng = <int>[
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
-  0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
-  0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
-  0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+  0x89,
+  0x50,
+  0x4E,
+  0x47,
+  0x0D,
+  0x0A,
+  0x1A,
+  0x0A,
+  0x00,
+  0x00,
+  0x00,
+  0x0D,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x08,
+  0x06,
+  0x00,
+  0x00,
+  0x00,
+  0x1F,
+  0x15,
+  0xC4,
+  0x89,
+  0x00,
+  0x00,
+  0x00,
+  0x0A,
+  0x49,
+  0x44,
+  0x41,
+  0x54,
+  0x78,
+  0x9C,
+  0x63,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x05,
+  0x00,
+  0x01,
+  0x0D,
+  0x0A,
+  0x2D,
+  0xB4,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x49,
+  0x45,
+  0x4E,
+  0x44,
+  0xAE,
+  0x42,
+  0x60,
+  0x82,
 ];
 
 void main() {
@@ -86,7 +148,9 @@ void main() {
         immichClientFactoryProvider.overrideWithValue(
           (baseUrl) => ImmichClient(baseUrl: baseUrl, transport: transport),
         ),
-        diskImageCacheProvider.overrideWith((ref) async => InMemoryImageCache()),
+        diskImageCacheProvider.overrideWith(
+          (ref) async => InMemoryImageCache(),
+        ),
       ],
     );
     // Order matters: container.dispose() must run before db.close() — see
@@ -95,7 +159,9 @@ void main() {
     addTearDown(container.dispose);
 
     transport.stubJson('/server/version', {'major': 3, 'minor': 3, 'patch': 0});
-    await container.read(accountsServiceProvider).setServerUrl('https://immich.example');
+    await container
+        .read(accountsServiceProvider)
+        .setServerUrl('https://immich.example');
     transport.stubJson('/users/me', michalUser);
     await container.read(accountsServiceProvider).addAccount('secret');
     return container;
@@ -156,34 +222,57 @@ void main() {
   Offset tileCentre(Offset topLeft, int index, int columnCount) {
     final row = index ~/ columnCount;
     final col = index % columnCount;
-    return topLeft + Offset(col * tileExtent + tileExtent / 2, row * tileExtent + tileExtent / 2);
+    return topLeft +
+        Offset(
+          col * tileExtent + tileExtent / 2,
+          row * tileExtent + tileExtent / 2,
+        );
   }
 
-  testWidgets('G toggles between viewer and grid, keeping current and selection', (
+  testWidgets(
+    'G toggles between viewer and grid, keeping current and selection',
+    (tester) async {
+      final container = await buildContainer();
+      final album = stubAlbum(3);
+      await pumpReviewScreen(tester, container, album);
+
+      await pressShift(tester, LogicalKeyboardKey.arrowRight);
+      expect(selectionCountText(tester), '2 selected');
+      expect(
+        find.text('asset-1.jpg'),
+        findsOne,
+        reason: 'current is now asset-1',
+      );
+
+      await pressKey(tester, LogicalKeyboardKey.keyG);
+      expect(find.byType(GridView), findsOne);
+      expect(
+        find.text('asset-1.jpg'),
+        findsNothing,
+        reason: 'metadata is viewer-only',
+      );
+      expect(
+        selectionCountText(tester),
+        '2 selected',
+        reason: 'selection survives the switch',
+      );
+
+      await pressKey(tester, LogicalKeyboardKey.keyG);
+      expect(find.byType(GridView), findsNothing);
+      expect(
+        find.text('asset-1.jpg'),
+        findsOne,
+        reason: 'current position survives the switch',
+      );
+      expect(selectionCountText(tester), '2 selected');
+
+      await unmount(tester);
+    },
+  );
+
+  testWidgets('shift+Right extends the selection and updates the count', (
     tester,
   ) async {
-    final container = await buildContainer();
-    final album = stubAlbum(3);
-    await pumpReviewScreen(tester, container, album);
-
-    await pressShift(tester, LogicalKeyboardKey.arrowRight);
-    expect(selectionCountText(tester), '2 selected');
-    expect(find.text('asset-1.jpg'), findsOne, reason: 'current is now asset-1');
-
-    await pressKey(tester, LogicalKeyboardKey.keyG);
-    expect(find.byType(GridView), findsOne);
-    expect(find.text('asset-1.jpg'), findsNothing, reason: 'metadata is viewer-only');
-    expect(selectionCountText(tester), '2 selected', reason: 'selection survives the switch');
-
-    await pressKey(tester, LogicalKeyboardKey.keyG);
-    expect(find.byType(GridView), findsNothing);
-    expect(find.text('asset-1.jpg'), findsOne, reason: 'current position survives the switch');
-    expect(selectionCountText(tester), '2 selected');
-
-    await unmount(tester);
-  });
-
-  testWidgets('shift+Right extends the selection and updates the count', (tester) async {
     final container = await buildContainer();
     final album = stubAlbum(5);
     await pumpReviewScreen(tester, container, album);
@@ -197,7 +286,9 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('cmd+click adds then removes a tile from the selection', (tester) async {
+  testWidgets('cmd+click adds then removes a tile from the selection', (
+    tester,
+  ) async {
     final container = await buildContainer();
     final album = stubAlbum(5);
     await pumpReviewScreen(tester, container, album);
@@ -207,10 +298,48 @@ void main() {
     final tile2 = tileCentre(topLeft, 2, 5);
 
     await cmdClickAt(tester, tile2);
-    expect(selectionCountText(tester), '2 selected', reason: 'asset-0 plus the cmd-clicked tile');
+    expect(
+      selectionCountText(tester),
+      '2 selected',
+      reason: 'asset-0 plus the cmd-clicked tile',
+    );
 
     await cmdClickAt(tester, tile2);
-    expect(selectionCountText(tester), '1 selected', reason: 'toggled back off');
+    expect(
+      selectionCountText(tester),
+      '1 selected',
+      reason: 'toggled back off',
+    );
+
+    await unmount(tester);
+  });
+
+  testWidgets('right-click selects an unselected tile, then acts on it', (
+    tester,
+  ) async {
+    final container = await buildContainer();
+    final album = stubAlbum(5);
+    await pumpReviewScreen(tester, container, album);
+    await pressKey(tester, LogicalKeyboardKey.keyG);
+
+    final topLeft = tester.getTopLeft(find.byType(GridView));
+    final tile2 = tileCentre(topLeft, 2, 5);
+
+    await tester.tapAt(
+      tile2,
+      buttons: kSecondaryButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      selectionCountText(tester),
+      '1 selected',
+      reason: 'right-clicking an unselected tile selects just it',
+    );
+
+    await tester.tap(find.text('Toggle Keep (Space)'));
+    await tester.pumpAndSettle();
+    expect(countsText(tester), 'Keep 1 · Discard 1 · Unreviewed 3');
 
     await unmount(tester);
   });
@@ -230,24 +359,27 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('R marks a selection Reviewed without Keep; shift+R resets it fully', (
+  testWidgets(
+    'R marks a selection Reviewed without Keep; shift+R resets it fully',
+    (tester) async {
+      final container = await buildContainer();
+      final album = stubAlbum(3);
+      await pumpReviewScreen(tester, container, album);
+      await pressShift(tester, LogicalKeyboardKey.arrowRight); // selects {0, 1}
+
+      await pressKey(tester, LogicalKeyboardKey.keyR);
+      expect(countsText(tester), 'Keep 0 · Discard 2 · Unreviewed 1');
+
+      await pressShift(tester, LogicalKeyboardKey.keyR);
+      expect(countsText(tester), 'Keep 0 · Discard 0 · Unreviewed 3');
+
+      await unmount(tester);
+    },
+  );
+
+  testWidgets('a rubber-band drag selects every tile it touches', (
     tester,
   ) async {
-    final container = await buildContainer();
-    final album = stubAlbum(3);
-    await pumpReviewScreen(tester, container, album);
-    await pressShift(tester, LogicalKeyboardKey.arrowRight); // selects {0, 1}
-
-    await pressKey(tester, LogicalKeyboardKey.keyR);
-    expect(countsText(tester), 'Keep 0 · Discard 2 · Unreviewed 1');
-
-    await pressShift(tester, LogicalKeyboardKey.keyR);
-    expect(countsText(tester), 'Keep 0 · Discard 0 · Unreviewed 3');
-
-    await unmount(tester);
-  });
-
-  testWidgets('a rubber-band drag selects every tile it touches', (tester) async {
     final container = await buildContainer();
     final album = stubAlbum(10); // 5 columns -> two full rows
     await pumpReviewScreen(tester, container, album);
@@ -255,7 +387,9 @@ void main() {
 
     final topLeft = tester.getTopLeft(find.byType(GridView));
     final start = topLeft + const Offset(1 * tileExtent + 10, 10);
-    final end = topLeft + const Offset(3 * tileExtent + tileExtent - 10, tileExtent - 10);
+    final end =
+        topLeft +
+        const Offset(3 * tileExtent + tileExtent - 10, tileExtent - 10);
 
     final gesture = await tester.startGesture(start);
     await tester.pump();
@@ -264,7 +398,11 @@ void main() {
     await gesture.up();
     await tester.pumpAndSettle();
 
-    expect(selectionCountText(tester), '3 selected', reason: 'row 0, columns 1 through 3');
+    expect(
+      selectionCountText(tester),
+      '3 selected',
+      reason: 'row 0, columns 1 through 3',
+    );
 
     await unmount(tester);
   });
