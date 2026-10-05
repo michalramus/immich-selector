@@ -62,6 +62,9 @@ Future<void> showSelectionContextMenu(
       position.dx,
       position.dy,
     ),
+    // A culling tool is used all day; a fade/scale on every right-click adds
+    // up to real friction for no benefit over the menu just appearing.
+    popUpAnimationStyle: AnimationStyle.noAnimation,
     items: const [
       PopupMenuItem(
         value: _SelectionMenuAction.toggleKeep,
@@ -580,6 +583,17 @@ class _FilmstripState extends ConsumerState<_Filmstrip> {
           onTap: () => notifier.replaceSelection({
             absoluteIndex,
           }, current: absoluteIndex),
+          // Right-click an unselected thumbnail to act on just it, same
+          // "right-click selects first" convention as the grid; right-click
+          // one already in the selection to act on the whole thing.
+          onSecondaryTapUp: (details) {
+            if (!widget.state.selectedIndices.contains(absoluteIndex)) {
+              notifier.replaceSelection({
+                absoluteIndex,
+              }, current: absoluteIndex);
+            }
+            showSelectionContextMenu(context, details.globalPosition, notifier);
+          },
           child: Container(
             width: 96,
             margin: const EdgeInsets.all(4),

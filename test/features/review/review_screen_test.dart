@@ -299,6 +299,33 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets(
+    'right-click a filmstrip thumbnail selects it and opens the menu',
+    (tester) async {
+      final container = await buildContainer();
+      final album = stubAlbum(5);
+      await pumpReviewScreen(tester, container, album);
+      // Settling the initial mount already earns asset-0 Reviewed via Dwell.
+      expect(countsText(tester), 'Keep 0 · Discard 1 · Unreviewed 4');
+
+      const tileExtent = 104.0;
+      final topLeft = tester.getTopLeft(find.byType(ListView));
+      await tester.tapAt(
+        topLeft + const Offset(2 * tileExtent + tileExtent / 2, 48),
+        buttons: kSecondaryButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Toggle Keep (Space)'), findsOne);
+
+      await tester.tap(find.text('Toggle Keep (Space)'));
+      await tester.pumpAndSettle();
+      expect(countsText(tester), 'Keep 1 · Discard 1 · Unreviewed 3');
+
+      await unmount(tester);
+    },
+  );
+
   testWidgets('a Stacked entry shows its badge', (tester) async {
     final container = await buildContainer();
     stubSearch([
