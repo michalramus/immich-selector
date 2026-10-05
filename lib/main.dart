@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'features/accounts/accounts_screen.dart';
+import 'features/shortcuts/shortcuts_screen.dart';
 import 'features/sources/album_browser_screen.dart';
 
 void main() {
@@ -30,9 +31,10 @@ class ImmichSelectorApp extends StatelessWidget {
   );
 }
 
-/// Switches between Accounts (settings) and the Album browser.
+/// Switches between Accounts (settings), the Album browser and the
+/// keyboard-shortcuts reference.
 ///
-/// No router: the app has exactly two top-level destinations, so a plain
+/// No router: the app has only a few top-level destinations, so a plain
 /// index-switched body is simpler than wiring one up for its own sake.
 class _HomeShell extends StatefulWidget {
   const _HomeShell();
@@ -53,9 +55,17 @@ class _HomeShellState extends State<_HomeShell> {
       icon: Icon(Icons.photo_album_outlined),
       label: Text('Albums'),
     ),
+    NavigationRailDestination(
+      icon: Icon(Icons.keyboard_outlined),
+      label: Text('Shortcuts'),
+    ),
   ];
 
-  static const _screens = [AccountsScreen(), AlbumBrowserScreen()];
+  static const _screens = [
+    AccountsScreen(),
+    AlbumBrowserScreen(),
+    ShortcutsScreen(),
+  ];
 
   @override
   Widget build(BuildContext context) => Scaffold(
