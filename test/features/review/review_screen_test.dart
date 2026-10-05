@@ -8,6 +8,7 @@ import 'package:immich_selector/core/db/app_database.dart';
 import 'package:immich_selector/core/immich/immich_client.dart';
 import 'package:immich_selector/features/accounts/accounts_providers.dart';
 import 'package:immich_selector/features/review/review_screen.dart';
+import 'package:immich_selector/features/review/review_session_controller.dart';
 import 'package:immich_selector/features/sources/album.dart';
 
 import '../../support/fake_keychain.dart';
@@ -102,8 +103,12 @@ void main() {
         ),
       ],
     );
-    addTearDown(container.dispose);
+    // Order matters: container.dispose() must run before db.close() (so
+    // LIFO means db.close() is registered first) — marksProvider holds a
+    // live drift watch-subscription that needs to be cancelled cleanly by
+    // disposing the container before the connection underneath it closes.
     addTearDown(() => db.close());
+    addTearDown(container.dispose);
 
     transport.stubJson('/server/version', {
       'major': 3,
@@ -132,6 +137,31 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Unmounts the screen inside the test body, before it returns.
+  ///
+  /// Two things need to have settled before the test framework's end-of-test
+  /// pending-timer check runs, or it fails: the Dwell `Timer` a `ReviewSession`
+  /// always has pending for whatever Asset is current (pump past it so it
+  /// fires rather than being left pending), and `marksProvider`'s drift
+  /// watch-stream, which schedules a zero-duration timer of its own when it
+  /// closes on unmount (same reason `accounts_screen_test.dart`'s
+  /// `screenTest` helper does this).
+  Future<void> unmount(WidgetTester tester) async {
+    await tester.pump(dwellDuration);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  }
+
+  String countsText(WidgetTester tester) =>
+      tester.widget<Text>(find.byKey(const Key('review-counts'))).data!;
+
+  Future<void> pressCmdZ(WidgetTester tester) async {
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+    await tester.pumpAndSettle();
+  }
+
   testWidgets("shows the current entry's filename, date and Owner", (
     tester,
   ) async {
@@ -143,6 +173,8 @@ void main() {
     expect(find.text('asset-0.jpg'), findsOne);
     expect(find.text('2024-01-01'), findsOne);
     expect(find.text('Michal'), findsOne);
+
+    await unmount(tester);
   });
 
   testWidgets('shows a camera label when Immich reports one', (tester) async {
@@ -162,6 +194,8 @@ void main() {
     await pumpReviewScreen(tester, container, album);
 
     expect(find.text('Canon EOS R5'), findsOne);
+
+    await unmount(tester);
   });
 
   testWidgets('→ advances to the next entry, ← moves back', (tester) async {
@@ -179,6 +213,8 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
     expect(find.text('asset-0.jpg'), findsOne);
+
+    await unmount(tester);
   });
 
   testWidgets('a Stacked entry shows its badge', (tester) async {
@@ -204,5 +240,167 @@ void main() {
     await pumpReviewScreen(tester, container, album);
 
     expect(find.byKey(const Key('stacked-badge')), findsWidgets);
+
+    await unmount(tester);
+  });
+
+  testWidgets('space marks Keep; pressing it again clears it', (tester) async {
+    final container = await buildContainer();
+    final album = stubAlbum(3);
+    await pumpReviewScreen(tester, container, album);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('keep-badge')), findsOne);
+    expect(find.byKey(const Key('kept-badge')), findsOne);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('keep-badge')), findsNothing);
+    expect(find.byKey(const Key('kept-badge')), findsNothing);
+
+    await unmount(tester);
+  });
+
+  testWidgets('Dwell earns Reviewed only once an entry stays current long enough', (
+    tester,
+  ) async {
+    final container = await buildContainer();
+    final album = stubAlbum(3);
+    await pumpReviewScreen(tester, container, album);
+
+    await tester.pump(dwellDuration);
+    await tester.pumpAndSettle();
+
+    // asset-0 dwelled without being Kept: Discard. asset-1/asset-2 were
+    // never current, so they stay Unreviewed.
+    expect(countsText(tester), 'Keep 0 · Discard 1 · Unreviewed 2');
+
+    await unmount(tester);
+  });
+
+  testWidgets('holding → rapidly leaves every intermediate entry Unreviewed', (
+    tester,
+  ) async {
+    final container = await buildContainer();
+    final album = stubAlbum(5);
+    await pumpReviewScreen(tester, container, album);
+    // Settling the initial mount can itself cross the Dwell period for
+    // whichever Asset landed current first — not what this test is about —
+    // so compare against whatever that left behind rather than assuming
+    // everything starts Unreviewed.
+    final before = countsText(tester);
+
+    for (var i = 0; i < 4; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+    }
+
+    expect(
+      countsText(tester),
+      before,
+      reason: 'flying through four Assets with no elapsed time earns nothing',
+    );
+
+    await unmount(tester);
+  });
+
+  testWidgets('N jumps to the next Unreviewed entry, skipping Reviewed ones', (
+    tester,
+  ) async {
+    final container = await buildContainer();
+    final album = stubAlbum(5);
+    await pumpReviewScreen(tester, container, album);
+
+    // Keep asset-0 (Keep implies Reviewed, no Dwell wait needed).
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pump();
+
+    // Dwell asset-1 Reviewed (as a Discard) too.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump(dwellDuration);
+    await tester.pumpAndSettle();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('asset-2.jpg'),
+      findsOne,
+      reason: 'skips the already-Reviewed asset-0 and asset-1',
+    );
+
+    await unmount(tester);
+  });
+
+  testWidgets('cmd+Z undoes the last Keep', (tester) async {
+    final container = await buildContainer();
+    final album = stubAlbum(3);
+    await pumpReviewScreen(tester, container, album);
+    // Settling the initial mount can itself earn asset-0 Reviewed via Dwell
+    // before anything is pressed — undo should restore exactly that prior
+    // state, not force it back to Unreviewed.
+    final before = countsText(tester);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('keep-badge')), findsOne);
+
+    await pressCmdZ(tester);
+
+    expect(find.byKey(const Key('keep-badge')), findsNothing);
+    expect(countsText(tester), before);
+
+    await unmount(tester);
+  });
+
+  testWidgets('live counts reflect Keep and Dwell-earned Discard as they happen', (
+    tester,
+  ) async {
+    final container = await buildContainer();
+    final album = stubAlbum(3);
+    await pumpReviewScreen(tester, container, album);
+    // Settling the initial mount already earns asset-0 Reviewed via Dwell.
+    expect(countsText(tester), 'Keep 0 · Discard 1 · Unreviewed 2');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.space);
+    await tester.pumpAndSettle();
+    expect(countsText(tester), 'Keep 1 · Discard 0 · Unreviewed 2');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pump(dwellDuration);
+    await tester.pumpAndSettle();
+    expect(countsText(tester), 'Keep 1 · Discard 1 · Unreviewed 1');
+
+    await unmount(tester);
+  });
+
+  testWidgets('zoom keys adjust the view and fetch full resolution past fit', (
+    tester,
+  ) async {
+    final container = await buildContainer();
+    final album = stubAlbum(1);
+    transport.stubBytes('/assets/asset-0/original', _onePixelPng);
+    await pumpReviewScreen(tester, container, album);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit0);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.equal);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.minus);
+    await tester.pumpAndSettle();
+
+    expect(
+      transport.requests.any((r) => r.path == '/assets/asset-0/original'),
+      isTrue,
+      reason: 'zooming in past fit should fetch the full-resolution original',
+    );
+
+    await unmount(tester);
   });
 }
