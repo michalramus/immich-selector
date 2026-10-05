@@ -107,6 +107,18 @@ void main() {
     },
   );
 
+  test('stateOf reflects a write immediately, ahead of watchMarks catching up', () async {
+    expect(marks.stateOf('asset-1'), MarkState.unreviewed);
+
+    final toggling = marks.toggleKeep('asset-1');
+    expect(
+      marks.stateOf('asset-1').kept,
+      isTrue,
+      reason: 'stateOf must not race the DB write/stream round trip',
+    );
+    await toggling;
+  });
+
   test('setKeptBulk(true) marks every Asset Keep and Reviewed', () async {
     await marks.setKeptBulk(['asset-1', 'asset-2'], kept: true);
 

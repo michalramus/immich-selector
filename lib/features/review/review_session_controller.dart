@@ -32,21 +32,38 @@ const dwellDuration = Duration(milliseconds: 250);
 /// The Owner breakdown is the one captured when the Session started;
 /// re-diffing it against a changed Album is #9's job, not this one's.
 class ReviewSessionState {
-  const ReviewSessionState({
+  ReviewSessionState({
     required this.reviewSet,
     required this.currentIndex,
     required this.owners,
     this.lastDirection,
-  });
+    Set<int>? selectedIndices,
+    int? anchorIndex,
+  }) : selectedIndices = selectedIndices ?? {currentIndex},
+       anchorIndex = anchorIndex ?? currentIndex;
 
   final ReviewSet reviewSet;
   final int currentIndex;
   final List<AlbumOwner> owners;
   final ReviewDirection? lastDirection;
 
+  /// The Assets selected together with the current position (#5) — shared by
+  /// the viewer and the grid, so switching between them never loses it.
+  /// Never actually empty for a non-empty Review Set: every state-producing
+  /// path below seeds it with at least [currentIndex].
+  final Set<int> selectedIndices;
+
+  /// Where a `shift`+arrow range extends from — the position a plain move,
+  /// click or selectAll last anchored the selection at.
+  final int anchorIndex;
+
   /// The Asset the Reviewer is looking at. Only valid for a non-empty Review
   /// Set — an Album with nothing to review is the caller's concern to detect.
   ReviewEntry get current => reviewSet.entries[currentIndex];
+
+  /// The Asset ids under [selectedIndices], in no particular order.
+  Set<String> get selectedAssetIds =>
+      {for (final i in selectedIndices) reviewSet.entries[i].assetId};
 
   /// The Owner badge for [ownerId], or null if genuinely unknown — should
   /// never happen for an Asset drawn from this Session's own Album.
@@ -66,13 +83,72 @@ class ReviewSessionState {
     return reviewSet.entries.sublist(start, end + 1);
   }
 
+  /// A plain move: collapses the selection to just the new position, same as
+  /// clicking a single Asset.
   ReviewSessionState _moved(int newIndex, ReviewDirection direction) =>
       ReviewSessionState(
         reviewSet: reviewSet,
         currentIndex: newIndex,
         owners: owners,
         lastDirection: direction,
+        selectedIndices: {newIndex},
+        anchorIndex: newIndex,
       );
+
+  /// A `shift`+arrow extension: moves the current position to [newIndex] but
+  /// keeps [anchorIndex] fixed, selecting the inclusive range between them.
+  ReviewSessionState _extended(int newIndex, ReviewDirection direction) {
+    final lower = anchorIndex < newIndex ? anchorIndex : newIndex;
+    final upper = anchorIndex < newIndex ? newIndex : anchorIndex;
+    return ReviewSessionState(
+      reviewSet: reviewSet,
+      currentIndex: newIndex,
+      owners: owners,
+      lastDirection: direction,
+      selectedIndices: {for (var i = lower; i <= upper; i++) i},
+      anchorIndex: anchorIndex,
+    );
+  }
+
+  /// A cmd+click: toggles [index] in or out of the selection and re-anchors
+  /// there, without touching any other selected index.
+  ReviewSessionState _toggled(int index, ReviewDirection direction) {
+    final next = {...selectedIndices};
+    if (!next.remove(index)) next.add(index);
+    return ReviewSessionState(
+      reviewSet: reviewSet,
+      currentIndex: index,
+      owners: owners,
+      lastDirection: direction,
+      selectedIndices: next,
+      anchorIndex: index,
+    );
+  }
+
+  /// cmd+A: selects the whole Review Set without moving the current position.
+  ReviewSessionState _selectedAll() => ReviewSessionState(
+    reviewSet: reviewSet,
+    currentIndex: currentIndex,
+    owners: owners,
+    lastDirection: lastDirection,
+    selectedIndices: {for (var i = 0; i < reviewSet.length; i++) i},
+    anchorIndex: anchorIndex,
+  );
+
+  /// A rubber-band commit: replaces the selection outright and moves the
+  /// current position (and anchor) to wherever the drag was released.
+  ReviewSessionState _replacedSelection(
+    Set<int> indices,
+    int current,
+    ReviewDirection direction,
+  ) => ReviewSessionState(
+    reviewSet: reviewSet,
+    currentIndex: current,
+    owners: owners,
+    lastDirection: direction,
+    selectedIndices: indices,
+    anchorIndex: current,
+  );
 }
 
 /// One Review Session over one Album: assembling its Review Set and moving
@@ -155,6 +231,72 @@ class ReviewSession extends _$ReviewSession {
     await ref.read(marksServiceProvider).toggleKeep(current.current.assetId);
   }
 
+  /// `shift`+→: extends the selection one Asset forward from the anchor.
+  Future<void> extendSelectionNext() => _extendSelection(1, ReviewDirection.forward);
+
+  /// `shift`+←: extends the selection one Asset backward from the anchor.
+  Future<void> extendSelectionPrevious() => _extendSelection(-1, ReviewDirection.backward);
+
+  /// cmd+click: adds [index] to the selection, or removes it if already
+  /// selected, without touching any other selected index.
+  Future<void> toggleIndexSelection(int index) {
+    final current = state.value;
+    if (current == null || current.reviewSet.isEmpty) return Future.value();
+    final direction = index >= current.currentIndex
+        ? ReviewDirection.forward
+        : ReviewDirection.backward;
+    return _apply(index, direction, (c, i, d) => c._toggled(i, d));
+  }
+
+  /// cmd+A: selects the whole Review Set without moving the current
+  /// position.
+  void selectAll() {
+    final current = state.value;
+    if (current == null) return;
+    state = AsyncData(current._selectedAll());
+  }
+
+  /// Commits a rubber-band drag: replaces the selection with [indices] and
+  /// moves the current position to wherever the drag was released.
+  Future<void> replaceSelection(Set<int> indices, {required int current}) {
+    final currentState = state.value;
+    if (currentState == null || currentState.reviewSet.isEmpty) return Future.value();
+    final direction = current >= currentState.currentIndex
+        ? ReviewDirection.forward
+        : ReviewDirection.backward;
+    return _apply(current, direction, (c, i, d) => c._replacedSelection(indices, i, d));
+  }
+
+  /// `space`: marks every selected Asset Keep, or — if every one of them is
+  /// already Keep — clears Keep on all of them. A selection of one Asset
+  /// (the common case, from the viewer) falls through to [toggleKeep]
+  /// unchanged, rather than paying for a bulk undo step of size one.
+  Future<void> toggleKeepOnSelection() async {
+    final current = state.value;
+    if (current == null) return;
+    if (current.selectedIndices.length <= 1) return toggleKeep();
+    final marksService = ref.read(marksServiceProvider);
+    final ids = current.selectedAssetIds;
+    final allKept = ids.every((id) => marksService.stateOf(id).kept);
+    await marksService.setKeptBulk(ids, kept: !allKept);
+  }
+
+  /// `R`: marks every selected Asset Reviewed, leaving Keep untouched — so an
+  /// Asset judged Discard from the grid stops blocking Execute.
+  Future<void> markSelectionReviewed() async {
+    final current = state.value;
+    if (current == null) return;
+    await ref.read(marksServiceProvider).markSelectionReviewed(current.selectedAssetIds);
+  }
+
+  /// `shift+R`: resets every selected Asset fully to Unreviewed, Keep
+  /// included, sending it back for a genuinely fresh second look.
+  Future<void> markSelectionUnreviewed() async {
+    final current = state.value;
+    if (current == null) return;
+    await ref.read(marksServiceProvider).markSelectionUnreviewed(current.selectedAssetIds);
+  }
+
   /// Reverses the last Keep toggle, wherever in the app it happened.
   Future<void> undoLastMark() => ref.read(marksServiceProvider).undo();
 
@@ -185,9 +327,29 @@ class ReviewSession extends _$ReviewSession {
     return _goTo(newIndex, direction);
   }
 
-  Future<void> _goTo(int newIndex, ReviewDirection direction) {
+  Future<void> _extendSelection(int step, ReviewDirection direction) {
+    final current = state.value;
+    if (current == null || current.reviewSet.isEmpty) {
+      return Future.value();
+    }
+    final newIndex = (current.currentIndex + step).clamp(
+      0,
+      current.reviewSet.length - 1,
+    );
+    return _apply(newIndex, direction, (c, i, d) => c._extended(i, d));
+  }
+
+  Future<void> _goTo(int newIndex, ReviewDirection direction) =>
+      _apply(newIndex, direction, (c, i, d) => c._moved(i, d));
+
+  Future<void> _apply(
+    int newIndex,
+    ReviewDirection direction,
+    ReviewSessionState Function(ReviewSessionState current, int newIndex, ReviewDirection direction)
+    transition,
+  ) {
     final current = state.value!;
-    state = AsyncData(current._moved(newIndex, direction));
+    state = AsyncData(transition(current, newIndex, direction));
     _dwell.currentChangedTo(current.reviewSet.entries[newIndex].assetId);
     return _prefetch(current.reviewSet, newIndex, direction);
   }

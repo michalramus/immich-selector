@@ -86,6 +86,16 @@ class MarksService {
 
   bool get canUndo => _undo.isNotEmpty;
 
+  /// The Keep/Reviewed state this service currently holds for [assetId] —
+  /// reflects every write already applied here, even before its database
+  /// round trip (or [marksProvider]'s own stream) has caught up. Callers that
+  /// need to decide on top of the *very latest* mark — such as whether a
+  /// selection is already all-Keep before toggling it again — must read this
+  /// instead of the stream-backed provider, for the same reason `toggleKeep`
+  /// itself reads `_current` rather than a snapshot: two decisions made close
+  /// enough together must never both compute against the same stale state.
+  MarkState stateOf(String assetId) => _current[assetId] ?? MarkState.unreviewed;
+
   void dispose() => _subscription.cancel();
 
   /// Toggles Keep on [assetId], against this service's own tracked state —

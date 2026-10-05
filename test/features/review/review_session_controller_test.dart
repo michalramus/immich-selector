@@ -225,6 +225,203 @@ void main() {
     });
   });
 
+  group('selection', () {
+    test('a fresh Session selects just the current position', () async {
+      final album = stubAlbum(5);
+      await container.read(reviewSessionProvider(album).future);
+
+      final state = container.read(reviewSessionProvider(album)).value!;
+      expect(state.selectedIndices, {0});
+      expect(state.anchorIndex, 0);
+    });
+
+    test('a plain next() collapses the selection to the new position', () async {
+      final album = stubAlbum(5);
+      final notifier = container.read(reviewSessionProvider(album).notifier);
+      await container.read(reviewSessionProvider(album).future);
+
+      await notifier.extendSelectionNext();
+      await notifier.extendSelectionNext();
+      await notifier.next();
+
+      final state = container.read(reviewSessionProvider(album)).value!;
+      expect(state.currentIndex, 3);
+      expect(state.selectedIndices, {3});
+      expect(state.anchorIndex, 3);
+    });
+
+    test('shift+arrow extends the selection from the anchor, both directions', () async {
+      final album = stubAlbum(10);
+      final notifier = container.read(reviewSessionProvider(album).notifier);
+      await container.read(reviewSessionProvider(album).future);
+
+      await notifier.extendSelectionNext();
+      await notifier.extendSelectionNext();
+      var state = container.read(reviewSessionProvider(album)).value!;
+      expect(state.currentIndex, 2);
+      expect(state.selectedIndices, {0, 1, 2});
+      expect(state.anchorIndex, 0, reason: 'anchor stays put across an extend');
+
+      await notifier.extendSelectionPrevious();
+      state = container.read(reviewSessionProvider(album)).value!;
+      expect(state.currentIndex, 1);
+      expect(state.selectedIndices, {0, 1});
+
+      await notifier.extendSelectionPrevious();
+      await notifier.extendSelectionPrevious();
+      state = container.read(reviewSessionProvider(album)).value!;
+      expect(state.currentIndex, -1 + 1, reason: 'clamped at 0');
+      expect(state.selectedIndices, {0}, reason: 'anchor and current coincide');
+    });
+
+    test('toggleIndexSelection adds then removes an index, re-anchoring there', () async {
+      final album = stubAlbum(10);
+      final notifier = container.read(reviewSessionProvider(album).notifier);
+      await container.read(reviewSessionProvider(album).future);
+
+      await notifier.toggleIndexSelection(5);
+      var state = container.read(reviewSessionProvider(album)).value!;
+      expect(state.selectedIndices, {0, 5});
+      expect(state.currentIndex, 5);
+      expect(state.anchorIndex, 5);
+
+      await notifier.toggleIndexSelection(0);
+      state = container.read(reviewSessionProvider(album)).value!;
+      expect(state.selectedIndices, {5}, reason: 'index 0 was toggled back off');
+    });
+
+    test('selectAll selects the whole Review Set without moving current', () async {
+      final album = stubAlbum(50);
+      final notifier = container.read(reviewSessionProvider(album).notifier);
+      await container.read(reviewSessionProvider(album).future);
+      await notifier.next();
+
+      notifier.selectAll();
+
+      final state = container.read(reviewSessionProvider(album)).value!;
+      expect(state.selectedIndices, {for (var i = 0; i < 50; i++) i});
+      expect(state.currentIndex, 1, reason: 'selectAll never moves current');
+    });
+
+    test('replaceSelection replaces the selection and moves current to it', () async {
+      final album = stubAlbum(20);
+      final notifier = container.read(reviewSessionProvider(album).notifier);
+      await container.read(reviewSessionProvider(album).future);
+      await notifier.toggleIndexSelection(3);
+
+      await notifier.replaceSelection({7, 8, 9}, current: 8);
+
+      final state = container.read(reviewSessionProvider(album)).value!;
+      expect(state.selectedIndices, {7, 8, 9});
+      expect(state.currentIndex, 8);
+      expect(state.anchorIndex, 8);
+    });
+  });
+
+  group('bulk marks', () {
+    // Reads fresh from the service's own watch stream rather than the cached
+    // marksProvider snapshot — this file's "dwell" group below pins and
+    // flushes the provider under fakeAsync for synchronous determinism;
+    // these tests are real-async, so querying straight off the DB-backed
+    // stream (as marks_service_test's own `current()` helper does) avoids
+    // racing an unpinned provider's own round trip.
+    Future<Map<String, MarkState>> currentMarks() =>
+        container.read(marksServiceProvider).watchMarks().first;
+
+    test('toggleKeepOnSelection on a single Asset behaves like toggleKeep', () async {
+      final album = stubAlbum(5);
+      final notifier = container.read(reviewSessionProvider(album).notifier);
+      await container.read(reviewSessionProvider(album).future);
+
+      await notifier.toggleKeepOnSelection();
+
+      final mark = (await currentMarks())['asset-0']!;
+      expect(mark.kept, isTrue);
+      expect(mark.reviewed, isTrue);
+    });
+
+    test('toggleKeepOnSelection on a mixed selection marks every Asset Keep', () async {
+      final album = stubAlbum(5);
+      final notifier = container.read(reviewSessionProvider(album).notifier);
+      await container.read(reviewSessionProvider(album).future);
+      await notifier.toggleKeep(); // asset-0 already Keep
+      await notifier.toggleIndexSelection(1);
+      await notifier.toggleIndexSelection(2);
+
+      await notifier.toggleKeepOnSelection();
+
+      final marks = await currentMarks();
+      for (final id in ['asset-0', 'asset-1', 'asset-2']) {
+        expect(marks[id]!.kept, isTrue, reason: '$id should be Keep');
+        expect(marks[id]!.reviewed, isTrue);
+      }
+    });
+
+    test('toggleKeepOnSelection on an all-Keep selection clears all of them', () async {
+      final album = stubAlbum(5);
+      final notifier = container.read(reviewSessionProvider(album).notifier);
+      await container.read(reviewSessionProvider(album).future);
+      await notifier.toggleIndexSelection(1);
+      await notifier.toggleKeepOnSelection(); // marks 0 and 1 Keep
+
+      await notifier.toggleKeepOnSelection(); // all already Keep -> clears
+
+      final marks = await currentMarks();
+      for (final id in ['asset-0', 'asset-1']) {
+        expect(marks[id]!.kept, isFalse, reason: '$id should be cleared');
+        expect(marks[id]!.reviewed, isTrue, reason: '$id becomes Discard, not Unreviewed');
+      }
+    });
+
+    test('markSelectionReviewed marks the selection Reviewed without Keep', () async {
+      final album = stubAlbum(5);
+      final notifier = container.read(reviewSessionProvider(album).notifier);
+      await container.read(reviewSessionProvider(album).future);
+      await notifier.toggleIndexSelection(1);
+
+      await notifier.markSelectionReviewed();
+
+      final marks = await currentMarks();
+      for (final id in ['asset-0', 'asset-1']) {
+        expect(marks[id]!.kept, isFalse);
+        expect(marks[id]!.reviewed, isTrue);
+      }
+    });
+
+    test('markSelectionUnreviewed resets the selection, Keep included', () async {
+      final album = stubAlbum(5);
+      final notifier = container.read(reviewSessionProvider(album).notifier);
+      await container.read(reviewSessionProvider(album).future);
+      await notifier.toggleIndexSelection(1);
+      await notifier.toggleKeepOnSelection();
+
+      await notifier.markSelectionUnreviewed();
+
+      final marks = await currentMarks();
+      for (final id in ['asset-0', 'asset-1']) {
+        expect(marks[id]?.kept ?? false, isFalse);
+        expect(marks[id]?.reviewed ?? false, isFalse);
+      }
+    });
+
+    test('one undoLastMark call fully reverses a bulk Keep', () async {
+      final album = stubAlbum(5);
+      final notifier = container.read(reviewSessionProvider(album).notifier);
+      await container.read(reviewSessionProvider(album).future);
+      await notifier.toggleIndexSelection(1);
+      await notifier.toggleIndexSelection(2);
+      await notifier.toggleKeepOnSelection();
+
+      await notifier.undoLastMark();
+
+      final marks = await currentMarks();
+      for (final id in ['asset-0', 'asset-1', 'asset-2']) {
+        expect(marks[id]?.kept ?? false, isFalse);
+        expect(marks[id]?.reviewed ?? false, isFalse);
+      }
+    });
+  });
+
   group('dwell', () {
     // fakeAsync lets these drive dwellDuration deterministically rather than
     // really waiting it out. It only fakes Timers/microtasks, not real IO —
