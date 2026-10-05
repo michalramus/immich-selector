@@ -290,6 +290,18 @@ void main() {
       expect(state.selectedIndices, {5}, reason: 'index 0 was toggled back off');
     });
 
+    test('toggleIndexSelection on the sole selected index leaves it selected', () async {
+      final album = stubAlbum(10);
+      final notifier = container.read(reviewSessionProvider(album).notifier);
+      await container.read(reviewSessionProvider(album).future);
+
+      // currentIndex 0 is the only selected index to start; toggling it off
+      // must not leave selectedIndices empty.
+      await notifier.toggleIndexSelection(0);
+      final state = container.read(reviewSessionProvider(album)).value!;
+      expect(state.selectedIndices, {0}, reason: 'selection is never empty');
+    });
+
     test('selectAll selects the whole Review Set without moving current', () async {
       final album = stubAlbum(50);
       final notifier = container.read(reviewSessionProvider(album).notifier);

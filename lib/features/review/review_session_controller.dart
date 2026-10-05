@@ -111,10 +111,16 @@ class ReviewSessionState {
   }
 
   /// A cmd+click: toggles [index] in or out of the selection and re-anchors
-  /// there, without touching any other selected index.
+  /// there, without touching any other selected index. Never actually
+  /// empties the selection — deselecting the sole remaining index leaves it
+  /// selected, preserving the "never empty" invariant above.
   ReviewSessionState _toggled(int index, ReviewDirection direction) {
     final next = {...selectedIndices};
-    if (!next.remove(index)) next.add(index);
+    if (!next.remove(index)) {
+      next.add(index);
+    } else if (next.isEmpty) {
+      next.add(index);
+    }
     return ReviewSessionState(
       reviewSet: reviewSet,
       currentIndex: index,
@@ -273,7 +279,7 @@ class ReviewSession extends _$ReviewSession {
   /// unchanged, rather than paying for a bulk undo step of size one.
   Future<void> toggleKeepOnSelection() async {
     final current = state.value;
-    if (current == null) return;
+    if (current == null || current.reviewSet.isEmpty) return;
     if (current.selectedIndices.length <= 1) return toggleKeep();
     final marksService = ref.read(marksServiceProvider);
     final ids = current.selectedAssetIds;
@@ -285,7 +291,7 @@ class ReviewSession extends _$ReviewSession {
   /// Asset judged Discard from the grid stops blocking Execute.
   Future<void> markSelectionReviewed() async {
     final current = state.value;
-    if (current == null) return;
+    if (current == null || current.reviewSet.isEmpty) return;
     await ref.read(marksServiceProvider).markSelectionReviewed(current.selectedAssetIds);
   }
 
@@ -293,7 +299,7 @@ class ReviewSession extends _$ReviewSession {
   /// included, sending it back for a genuinely fresh second look.
   Future<void> markSelectionUnreviewed() async {
     final current = state.value;
-    if (current == null) return;
+    if (current == null || current.reviewSet.isEmpty) return;
     await ref.read(marksServiceProvider).markSelectionUnreviewed(current.selectedAssetIds);
   }
 
