@@ -135,6 +135,24 @@ void main() {
       expect(row.reviewed, isFalse);
     });
 
+    test('restoreMarksBulk writes every row exactly', () async {
+      await db.setKept('asset-1', true);
+
+      await db.restoreMarksBulk({
+        'asset-1': (kept: false, reviewed: false),
+        'asset-2': (kept: true, reviewed: true),
+        'asset-3': (kept: false, reviewed: true),
+      });
+
+      final rows = {for (final r in await db.watchMarks().first) r.assetId: r};
+      expect(rows['asset-1']!.kept, isFalse);
+      expect(rows['asset-1']!.reviewed, isFalse);
+      expect(rows['asset-2']!.kept, isTrue);
+      expect(rows['asset-2']!.reviewed, isTrue);
+      expect(rows['asset-3']!.kept, isFalse);
+      expect(rows['asset-3']!.reviewed, isTrue);
+    });
+
     test('watchMarks reflects writes as they land', () async {
       final expectation = expectLater(
         db.watchMarks().map((rows) => rows.length),

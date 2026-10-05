@@ -136,4 +136,14 @@ class AppDatabase extends _$AppDatabase {
       into(marks).insertOnConflictUpdate(
         MarksCompanion(assetId: Value(assetId), kept: Value(kept), reviewed: Value(reviewed)),
       );
+
+  /// Writes every row in one transaction, so a bulk apply or undo is atomic
+  /// at the DB layer rather than leaving some Assets written and others not
+  /// if a write mid-batch failed.
+  Future<void> restoreMarksBulk(Map<String, ({bool kept, bool reviewed})> rows) =>
+      transaction(() async {
+        for (final entry in rows.entries) {
+          await restoreMark(entry.key, kept: entry.value.kept, reviewed: entry.value.reviewed);
+        }
+      });
 }
