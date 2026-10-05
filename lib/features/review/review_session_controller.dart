@@ -125,14 +125,31 @@ class ReviewSessionState {
   /// selected, preserving the "never empty" invariant above.
   ReviewSessionState _toggled(int index, ReviewDirection direction) {
     final next = {...selectedIndices};
-    if (!next.remove(index)) {
+    final wasSelected = next.remove(index);
+    if (!wasSelected) {
       next.add(index);
     } else if (next.isEmpty) {
       next.add(index);
     }
+
+    // currentIndex must stay inside selectedIndices — toggleKeepOnSelection's
+    // single-item fast path assumes the lone selected index IS current, so
+    // deselecting whatever was current needs to fall back onto another
+    // still-selected index rather than linger on one that no longer is.
+    int newCurrent;
+    if (!wasSelected) {
+      newCurrent = index;
+    } else if (currentIndex != index) {
+      newCurrent = currentIndex;
+    } else if (next.contains(currentIndex)) {
+      newCurrent = currentIndex;
+    } else {
+      newCurrent = next.first;
+    }
+
     return ReviewSessionState(
       reviewSet: reviewSet,
-      currentIndex: index,
+      currentIndex: newCurrent,
       owners: owners,
       lastDirection: direction,
       selectedIndices: next,

@@ -695,6 +695,13 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
   Rect? _dragRect;
   Offset? _dragStart;
 
+  /// The drag's latest position, in grid-content coordinates — `DragEndDetails`
+  /// carries no position of its own, so this is what [_onPanEnd] uses to find
+  /// the tile actually under the release point, rather than `_dragRect`'s
+  /// bounding-box corner (which stays fixed at the drag's start corner when
+  /// dragging "backwards", e.g. bottom-right up to top-left).
+  Offset? _dragEnd;
+
   @override
   void initState() {
     super.initState();
@@ -772,17 +779,18 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
   void _onPanUpdate(DragUpdateDetails details) {
     final start = _dragStart;
     if (start == null) return;
-    setState(
-      () =>
-          _dragRect = Rect.fromPoints(start, _toContent(details.localPosition)),
-    );
+    final end = _toContent(details.localPosition);
+    setState(() => _dragRect = Rect.fromPoints(start, end));
+    _dragEnd = end;
   }
 
   void _onPanEnd(DragEndDetails details) {
     final rect = _dragRect;
     final start = _dragStart;
+    final end = _dragEnd;
     _dragRect = null;
     _dragStart = null;
+    _dragEnd = null;
     setState(() {});
     if (rect == null || start == null) return;
 
@@ -793,7 +801,7 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
       return;
     }
 
-    final current = _indexAtContent(Offset(rect.right, rect.bottom));
+    final current = _indexAtContent(end ?? Offset(rect.right, rect.bottom));
     final indices = indicesInRect(
       rect,
       columnCount: _columnCount,

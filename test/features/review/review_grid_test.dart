@@ -406,4 +406,34 @@ void main() {
 
     await unmount(tester);
   });
+
+  testWidgets(
+    'a rubber-band drag "backwards" lands current where it was released',
+    (tester) async {
+      final container = await buildContainer();
+      final album = stubAlbum(10); // 5 columns -> two full rows
+      await pumpReviewScreen(tester, container, album);
+      await pressKey(tester, LogicalKeyboardKey.keyG);
+
+      final topLeft = tester.getTopLeft(find.byType(GridView));
+      // Drag from tile 8 (row 1, col 3) up to tile 1 (row 0, col 1) — the drag
+      // rectangle's bottom-right corner is tile 8 regardless of direction, so
+      // "current" must come from the actual release point, not that corner.
+      final gesture = await tester.startGesture(tileCentre(topLeft, 8, 5));
+      await tester.pump();
+      await gesture.moveTo(tileCentre(topLeft, 1, 5));
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      await pressKey(tester, LogicalKeyboardKey.keyG); // back to the viewer
+      expect(
+        find.text('asset-1.jpg'),
+        findsOne,
+        reason: 'current should be where the drag was released, not its start',
+      );
+
+      await unmount(tester);
+    },
+  );
 }
