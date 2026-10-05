@@ -4,17 +4,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/date_format.dart';
 import '../sources/album.dart';
+import 'grid_geometry.dart';
 import 'image_providers.dart';
 import 'marks_providers.dart';
 import 'marks_service.dart';
 import 'review_session_controller.dart';
 import 'review_set.dart';
 
-/// One culling pass over an Album's Review Set: viewer, filmstrip, `→`/`←`,
-/// Keep marking with Dwell-earned Reviewed, live counts, undo and zoom.
+/// Whether the Reviewer is looking at one Asset at a time, or the whole
+/// Review Set at grid scale (#5). `G` toggles between the two; both read and
+/// drive the same shared [ReviewSessionState].
+enum ReviewViewMode { viewer, grid }
+
+/// One culling pass over an Album's Review Set: viewer or grid, filmstrip,
+/// `→`/`←`, Keep marking with Dwell-earned Reviewed, live counts, undo,
+/// zoom, and — shared across both views — a selection with bulk actions.
 ///
-/// No grid, no video playback controls — #5/#6. A video entry just shows its
-/// preview image like anything else.
+/// No video playback controls — #6. A video entry just shows its preview
+/// image like anything else.
 class ReviewScreen extends ConsumerWidget {
   const ReviewScreen({required this.album, super.key});
 
@@ -34,11 +41,100 @@ class ReviewScreen extends ConsumerWidget {
         AsyncError(:final error) => Center(child: Text('$error')),
         AsyncData(:final value) => value.reviewSet.isEmpty
             ? const Center(child: Text('Nothing to review in this Album.'))
-            : _ReviewBody(album: album, state: value),
+            : _ReviewShell(album: album, state: value),
         _ => const Center(child: CircularProgressIndicator()),
       },
     );
   }
+}
+
+/// Owns which view is on screen (#5's `G` toggle) and every shortcut shared
+/// by both: movement, selection and bulk marking. Hosting these one level
+/// above [_ReviewBody]/[_ReviewGrid] — rather than in each separately — is
+/// what makes "switching never loses your place" trivially true: neither
+/// view is ever unmounted along with the state the other needs.
+class _ReviewShell extends ConsumerStatefulWidget {
+  const _ReviewShell({required this.album, required this.state});
+
+  final Album album;
+  final ReviewSessionState state;
+
+  @override
+  ConsumerState<_ReviewShell> createState() => _ReviewShellState();
+}
+
+class _ReviewShellState extends ConsumerState<_ReviewShell> {
+  ReviewViewMode _mode = ReviewViewMode.viewer;
+
+  void _toggleMode() => setState(() {
+    _mode = _mode == ReviewViewMode.viewer ? ReviewViewMode.grid : ReviewViewMode.viewer;
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final album = widget.album;
+    final state = widget.state;
+    final marks = ref.watch(marksProvider).value ?? const {};
+    final counts = computeReviewCounts(state.reviewSet, marks);
+    final notifier = ref.read(reviewSessionProvider(album).notifier);
+
+    // The sole Focus/autofocus for this screen — both _ReviewBody's own
+    // (zoom-only) CallbackShortcuts and this one share it, since Flutter
+    // walks every Shortcuts ancestor of the focused node, innermost first.
+    return CallbackShortcuts(
+      bindings: {
+        LogicalKeySet(LogicalKeyboardKey.arrowRight): notifier.next,
+        LogicalKeySet(LogicalKeyboardKey.arrowLeft): notifier.previous,
+        LogicalKeySet(LogicalKeyboardKey.shift, LogicalKeyboardKey.arrowRight):
+            notifier.extendSelectionNext,
+        LogicalKeySet(LogicalKeyboardKey.shift, LogicalKeyboardKey.arrowLeft):
+            notifier.extendSelectionPrevious,
+        LogicalKeySet(LogicalKeyboardKey.space): notifier.toggleKeepOnSelection,
+        LogicalKeySet(LogicalKeyboardKey.keyR): notifier.markSelectionReviewed,
+        LogicalKeySet(LogicalKeyboardKey.shift, LogicalKeyboardKey.keyR):
+            notifier.markSelectionUnreviewed,
+        LogicalKeySet(LogicalKeyboardKey.keyN): notifier.jumpToNextUnreviewed,
+        LogicalKeySet(LogicalKeyboardKey.meta, LogicalKeyboardKey.keyZ): notifier.undoLastMark,
+        LogicalKeySet(LogicalKeyboardKey.meta, LogicalKeyboardKey.keyA): notifier.selectAll,
+        LogicalKeySet(LogicalKeyboardKey.keyG): _toggleMode,
+      },
+      // No Focus here: CallbackShortcuts dispatches by walking UP from
+      // whichever node actually holds focus, so the autofocus Focus must sit
+      // *below* this (and below _ReviewBody's own zoom CallbackShortcuts)
+      // for both to be real ancestors of it — see _ReviewBody/_ReviewGrid,
+      // each of which owns its own autofocus Focus for exactly that reason.
+      child: Column(
+        children: [
+          Expanded(
+            child: switch (_mode) {
+              ReviewViewMode.viewer => _ReviewBody(album: album, state: state),
+              ReviewViewMode.grid => _ReviewGrid(album: album, state: state),
+            },
+          ),
+          Row(
+            children: [
+              _CountsBar(counts: counts),
+              _SelectionBar(count: state.selectedIndices.length),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "`N` selected" — always visible (#5), in both the viewer and the grid, so
+/// the scale of a bulk action is clear before it's taken.
+class _SelectionBar extends StatelessWidget {
+  const _SelectionBar({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+    child: Text('$count selected', key: const Key('selection-count')),
+  );
 }
 
 class _ReviewBody extends ConsumerStatefulWidget {
@@ -120,19 +216,15 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
     final entry = state.current;
     final owner = state.ownerOf(entry.ownerId);
     final marks = ref.watch(marksProvider).value ?? const {};
-    final counts = computeReviewCounts(state.reviewSet, marks);
-    final notifier = ref.read(reviewSessionProvider(album).notifier);
 
-    // CallbackShortcuts needs focus on this subtree to see key events; the
-    // review screen is the only thing on it worth typing into, so claiming
-    // focus on build is safe rather than fighting for it later.
+    // Zoom is the only binding still local to the viewer — movement,
+    // selection and bulk marking are shared with the grid and live on
+    // _ReviewShell. CallbackShortcuts dispatches by walking UP from the
+    // focused node's ancestors, so the autofocus Focus has to be the
+    // innermost thing here: _ReviewShell's shared CallbackShortcuts and this
+    // one both need to be true ancestors of it, not the other way round.
     return CallbackShortcuts(
       bindings: {
-        LogicalKeySet(LogicalKeyboardKey.arrowRight): notifier.next,
-        LogicalKeySet(LogicalKeyboardKey.arrowLeft): notifier.previous,
-        LogicalKeySet(LogicalKeyboardKey.space): notifier.toggleKeep,
-        LogicalKeySet(LogicalKeyboardKey.keyN): notifier.jumpToNextUnreviewed,
-        LogicalKeySet(LogicalKeyboardKey.meta, LogicalKeyboardKey.keyZ): notifier.undoLastMark,
         LogicalKeySet(LogicalKeyboardKey.equal): _zoomIn,
         LogicalKeySet(LogicalKeyboardKey.minus): _zoomOut,
         LogicalKeySet(LogicalKeyboardKey.digit0): _zoomFit,
@@ -143,7 +235,6 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
         child: Column(
           children: [
             Expanded(child: _buildViewer(album, entry, marks[entry.assetId])),
-            _CountsBar(counts: counts),
             _Metadata(entry: entry, owner: owner),
             SizedBox(
               height: 96,
@@ -428,6 +519,271 @@ class _FilmstripState extends ConsumerState<_Filmstrip> {
           ),
         );
       },
+    );
+  }
+}
+
+/// The whole Review Set at grid scale (#5): a virtualized, scrollable grid
+/// where cmd+click, shift+arrow (handled one level up, by `_ReviewShell`)
+/// and a rubber-band drag all work the same selection as the viewer.
+class _ReviewGrid extends ConsumerStatefulWidget {
+  const _ReviewGrid({required this.album, required this.state});
+
+  final Album album;
+  final ReviewSessionState state;
+
+  @override
+  ConsumerState<_ReviewGrid> createState() => _ReviewGridState();
+}
+
+class _ReviewGridState extends ConsumerState<_ReviewGrid> {
+  /// Target tile size the column count is derived from — not exact, since
+  /// the available width rarely divides evenly, but fixed once computed for
+  /// a given layout so rubber-band hit-testing can rely on it exactly.
+  static const _targetTileExtent = 160.0;
+
+  /// Below this, a drag is treated as a plain click rather than a
+  /// rubber-band (a real mouse-down-up never lands at the exact same pixel).
+  static const _clickThreshold = 4.0;
+
+  final _controller = ScrollController();
+  int _columnCount = 1;
+
+  /// The drag rectangle, in grid-content coordinates (i.e. already adjusted
+  /// for scroll offset) — null outside of an active rubber-band drag.
+  Rect? _dragRect;
+  Offset? _dragStart;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToCurrent(animate: false));
+  }
+
+  @override
+  void didUpdateWidget(_ReviewGrid oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.state.currentIndex != widget.state.currentIndex) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToCurrent());
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  int get _lastIndex => widget.state.reviewSet.length - 1;
+
+  int get _maxRow => _lastIndex ~/ _columnCount;
+
+  /// Centres the current entry's row in the viewport — the grid's analogue
+  /// of `_FilmstripState._scrollToCurrent`.
+  void _scrollToCurrent({bool animate = true}) {
+    if (!_controller.hasClients) return;
+    final row = widget.state.currentIndex ~/ _columnCount;
+    final viewport = _controller.position.viewportDimension;
+    final target = (row * _targetTileExtent) - (viewport - _targetTileExtent) / 2;
+    final clamped = target.clamp(0.0, _controller.position.maxScrollExtent);
+
+    if (animate) {
+      _controller.animateTo(
+        clamped,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
+    } else {
+      _controller.jumpTo(clamped);
+    }
+  }
+
+  /// A viewport-local position (as `GestureDetector` reports it) translated
+  /// into grid-content coordinates, by folding in how far scrolled down.
+  Offset _toContent(Offset local) => Offset(local.dx, local.dy + _controller.offset);
+
+  int _indexAtContent(Offset point) {
+    final col = (point.dx / _targetTileExtent).floor().clamp(0, _columnCount - 1);
+    final row = (point.dy / _targetTileExtent).floor().clamp(0, _maxRow);
+    return (row * _columnCount + col).clamp(0, _lastIndex);
+  }
+
+  void _onPanDown(DragDownDetails details) {
+    final point = _toContent(details.localPosition);
+    if (HardwareKeyboard.instance.isMetaPressed) {
+      _dragStart = null;
+      ref
+          .read(reviewSessionProvider(widget.album).notifier)
+          .toggleIndexSelection(_indexAtContent(point));
+      return;
+    }
+    _dragStart = point;
+    setState(() => _dragRect = Rect.fromPoints(point, point));
+  }
+
+  void _onPanUpdate(DragUpdateDetails details) {
+    final start = _dragStart;
+    if (start == null) return;
+    setState(() => _dragRect = Rect.fromPoints(start, _toContent(details.localPosition)));
+  }
+
+  void _onPanEnd(DragEndDetails details) {
+    final rect = _dragRect;
+    final start = _dragStart;
+    _dragRect = null;
+    _dragStart = null;
+    setState(() {});
+    if (rect == null || start == null) return;
+
+    final notifier = ref.read(reviewSessionProvider(widget.album).notifier);
+    if (rect.width < _clickThreshold && rect.height < _clickThreshold) {
+      final index = _indexAtContent(start);
+      notifier.replaceSelection({index}, current: index);
+      return;
+    }
+
+    final current = _indexAtContent(Offset(rect.right, rect.bottom));
+    final indices = indicesInRect(
+      rect,
+      columnCount: _columnCount,
+      tileExtent: _targetTileExtent,
+      itemCount: widget.state.reviewSet.length,
+    );
+    notifier.replaceSelection(indices.isEmpty ? {current} : indices, current: current);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final album = widget.album;
+    final state = widget.state;
+    final marks = ref.watch(marksProvider).value ?? const {};
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        _columnCount = (constraints.maxWidth / _targetTileExtent).floor().clamp(1, 1 << 20);
+
+        return GestureDetector(
+          onPanDown: _onPanDown,
+          onPanUpdate: _onPanUpdate,
+          onPanEnd: _onPanEnd,
+          // Needed so _ReviewShell's shared CallbackShortcuts (arrows,
+          // shift+arrows, space, R, cmd+A, cmd+Z, G) has a real descendant
+          // focus node to dispatch key events from while the grid is
+          // mounted — see the longer note on this in _ReviewBody.
+          child: Focus(
+            autofocus: true,
+            child: Stack(
+              children: [
+                GridView.builder(
+                  controller: _controller,
+                  padding: EdgeInsets.zero,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: _columnCount,
+                  ),
+                  // Lazily built, same as the filmstrip — this is what keeps
+                  // a Review Set of tens of thousands of Assets scrolling
+                  // smoothly rather than building every tile up front.
+                  itemCount: state.reviewSet.length,
+                  itemBuilder: (context, index) =>
+                      _tile(context, album, state, index, marks),
+                ),
+                if (_dragRect case final rect?)
+                  Positioned(
+                    left: rect.left,
+                    top: rect.top - _controller.offset,
+                    width: rect.width,
+                    height: rect.height,
+                    child: IgnorePointer(
+                      child: Container(
+                        key: const Key('rubber-band'),
+                        decoration: BoxDecoration(
+                          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
+                          border: Border.all(color: Theme.of(context).colorScheme.primary),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _tile(
+    BuildContext context,
+    Album album,
+    ReviewSessionState state,
+    int index,
+    Map<String, MarkState> marks,
+  ) {
+    final entry = state.reviewSet.entries[index];
+    final mark = marks[entry.assetId] ?? MarkState.unreviewed;
+    final isCurrent = index == state.currentIndex;
+    final isSelected = state.selectedIndices.contains(index);
+    final thumbnail = ref.watch(thumbnailProvider(album.viewingAccountId, entry.assetId));
+
+    return Container(
+      margin: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        border: Border.all(
+          color: isCurrent ? Theme.of(context).colorScheme.primary : Colors.transparent,
+          width: 3,
+        ),
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          switch (thumbnail) {
+            AsyncData(:final value) => Image.memory(_asBytes(value), fit: BoxFit.cover),
+            _ => const ColoredBox(color: Colors.black12),
+          },
+          if (mark.reviewed)
+            ColoredBox(
+              color: mark.kept
+                  ? Colors.green.withValues(alpha: 0.35)
+                  : Colors.black.withValues(alpha: 0.45),
+            ),
+          if (isSelected)
+            ColoredBox(
+              key: const Key('grid-tile-selected'),
+              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.25),
+            ),
+          if (mark.kept)
+            const Positioned(
+              left: 4,
+              bottom: 4,
+              child: Icon(
+                Icons.check_circle,
+                size: 16,
+                color: Colors.greenAccent,
+                key: Key('kept-badge'),
+              ),
+            )
+          else if (mark.isDiscard)
+            const Positioned(
+              left: 4,
+              bottom: 4,
+              child: Icon(
+                Icons.remove_circle,
+                size: 16,
+                color: Colors.white70,
+                key: Key('discard-badge'),
+              ),
+            ),
+          if (entry.isStacked)
+            const Positioned(
+              right: 4,
+              bottom: 4,
+              child: Icon(
+                Icons.collections_outlined,
+                size: 16,
+                key: Key('stacked-badge'),
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
