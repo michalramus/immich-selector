@@ -11,6 +11,29 @@ import 'marks_service.dart';
 import 'review_session_controller.dart';
 import 'review_set.dart';
 
+/// The transform that scales a child by [scale] about the centre of
+/// [viewport], rather than about the matrix origin (its top-left corner).
+///
+/// Scaling from the origin is what used to push a zoomed-in image toward the
+/// bottom-right instead of toward the middle: `InteractiveViewer`'s child is
+/// already centred in its viewport at `scale == 1`, so growing every point's
+/// distance from `(0, 0)` moves that centre away from the viewport's own
+/// centre instead of leaving it in place. [viewport] is null before the
+/// first layout pass has measured anything, in which case this falls back to
+/// a plain scale — harmless, since nothing has zoomed away from `1.0` yet.
+Matrix4 centeredZoomMatrix(double scale, Size? viewport) {
+  final matrix = Matrix4.identity();
+  if (viewport == null || viewport.width <= 0 || viewport.height <= 0) {
+    return matrix..scaleByDouble(scale, scale, scale, 1);
+  }
+  final cx = viewport.width / 2;
+  final cy = viewport.height / 2;
+  return matrix
+    ..translateByDouble(cx, cy, 0, 1)
+    ..scaleByDouble(scale, scale, scale, 1)
+    ..translateByDouble(-cx, -cy, 0, 1);
+}
+
 /// Whether the Reviewer is looking at one Asset at a time, or the whole
 /// Review Set at grid scale (#5). `G` toggles between the two; both read and
 /// drive the same shared [ReviewSessionState].
@@ -39,9 +62,10 @@ class ReviewScreen extends ConsumerWidget {
       appBar: AppBar(title: Text(album.name)),
       body: switch (session) {
         AsyncError(:final error) => Center(child: Text('$error')),
-        AsyncData(:final value) => value.reviewSet.isEmpty
-            ? const Center(child: Text('Nothing to review in this Album.'))
-            : _ReviewShell(album: album, state: value),
+        AsyncData(:final value) =>
+          value.reviewSet.isEmpty
+              ? const Center(child: Text('Nothing to review in this Album.'))
+              : _ReviewShell(album: album, state: value),
         _ => const Center(child: CircularProgressIndicator()),
       },
     );
@@ -67,7 +91,9 @@ class _ReviewShellState extends ConsumerState<_ReviewShell> {
   ReviewViewMode _mode = ReviewViewMode.viewer;
 
   void _toggleMode() => setState(() {
-    _mode = _mode == ReviewViewMode.viewer ? ReviewViewMode.grid : ReviewViewMode.viewer;
+    _mode = _mode == ReviewViewMode.viewer
+        ? ReviewViewMode.grid
+        : ReviewViewMode.viewer;
   });
 
   @override
@@ -94,8 +120,10 @@ class _ReviewShellState extends ConsumerState<_ReviewShell> {
         LogicalKeySet(LogicalKeyboardKey.shift, LogicalKeyboardKey.keyR):
             notifier.markSelectionUnreviewed,
         LogicalKeySet(LogicalKeyboardKey.keyN): notifier.jumpToNextUnreviewed,
-        LogicalKeySet(LogicalKeyboardKey.meta, LogicalKeyboardKey.keyZ): notifier.undoLastMark,
-        LogicalKeySet(LogicalKeyboardKey.meta, LogicalKeyboardKey.keyA): notifier.selectAll,
+        LogicalKeySet(LogicalKeyboardKey.meta, LogicalKeyboardKey.keyZ):
+            notifier.undoLastMark,
+        LogicalKeySet(LogicalKeyboardKey.meta, LogicalKeyboardKey.keyA):
+            notifier.selectAll,
         LogicalKeySet(LogicalKeyboardKey.keyG): _toggleMode,
       },
       // No Focus here: CallbackShortcuts dispatches by walking UP from
@@ -167,6 +195,14 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
 
   final _transform = TransformationController();
 
+  /// The viewer's own viewport size, as of the last build — [_recenter]
+  /// needs it to scale about the centre rather than the top-left corner, but
+  /// can run from `didUpdateWidget` (mid-build), when reading a RenderBox's
+  /// size is forbidden; a size cached from [LayoutBuilder] one build behind
+  /// is a non-issue since the viewport practically never resizes between one
+  /// Asset and the next.
+  Size? _viewportSize;
+
   /// Full resolution is fetched once zoomed in at all past fit — simpler
   /// than comparing against a decoded native size, and still answers "full
   /// resolution only past 100%" (zoom-in-at-all implies wanting more detail
@@ -204,10 +240,8 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
     _recenter();
   }
 
-  void _recenter() {
-    _transform.value = Matrix4.identity()
-      ..scaleByDouble(_zoomScale, _zoomScale, _zoomScale, 1);
-  }
+  void _recenter() =>
+      _transform.value = centeredZoomMatrix(_zoomScale, _viewportSize);
 
   @override
   Widget build(BuildContext context) {
@@ -234,7 +268,14 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
         autofocus: true,
         child: Column(
           children: [
-            Expanded(child: _buildViewer(album, entry, marks[entry.assetId])),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  _viewportSize = constraints.biggest;
+                  return _buildViewer(album, entry, marks[entry.assetId]);
+                },
+              ),
+            ),
             _Metadata(entry: entry, owner: owner),
             SizedBox(
               height: 96,
@@ -247,12 +288,18 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
   }
 
   Widget _buildViewer(Album album, ReviewEntry entry, MarkState? mark) {
-    final previewAsync = ref.watch(previewProvider(album.viewingAccountId, entry.assetId));
+    final previewAsync = ref.watch(
+      previewProvider(album.viewingAccountId, entry.assetId),
+    );
     if (previewAsync case AsyncError()) {
       return const ColoredBox(
         color: Colors.black,
         child: Center(
-          child: Icon(Icons.broken_image_outlined, color: Colors.white54, size: 48),
+          child: Icon(
+            Icons.broken_image_outlined,
+            color: Colors.white54,
+            size: 48,
+          ),
         ),
       );
     }
@@ -367,7 +414,11 @@ class _Metadata extends StatelessWidget {
 }
 
 class _Filmstrip extends ConsumerStatefulWidget {
-  const _Filmstrip({required this.album, required this.state, required this.marks});
+  const _Filmstrip({
+    required this.album,
+    required this.state,
+    required this.marks,
+  });
 
   final Album album;
   final ReviewSessionState state;
@@ -435,9 +486,11 @@ class _FilmstripState extends ConsumerState<_Filmstrip> {
 
   @override
   Widget build(BuildContext context) {
+    final start = widget.state.filmstripStart(ReviewScreen._filmstripRadius);
     final window = widget.state.filmstripWindow(ReviewScreen._filmstripRadius);
     final currentId = widget.state.current.assetId;
     final album = widget.album;
+    final notifier = ref.read(reviewSessionProvider(album).notifier);
 
     return ListView.builder(
       controller: _controller,
@@ -448,74 +501,83 @@ class _FilmstripState extends ConsumerState<_Filmstrip> {
       itemCount: window.length,
       itemBuilder: (context, index) {
         final entry = window[index];
+        final absoluteIndex = start + index;
         final thumbnail = ref.watch(
           thumbnailProvider(album.viewingAccountId, entry.assetId),
         );
         final isCurrent = entry.assetId == currentId;
         final mark = widget.marks[entry.assetId] ?? MarkState.unreviewed;
 
-        return Container(
-          width: 96,
-          margin: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: isCurrent
-                  ? Theme.of(context).colorScheme.primary
-                  : Colors.transparent,
-              width: 3,
+        return GestureDetector(
+          // A plain click jumps straight to this Asset — same "collapse
+          // selection to just this index and move there" job replaceSelection
+          // already does for a grid click, reused rather than duplicated.
+          onTap: () => notifier.replaceSelection({
+            absoluteIndex,
+          }, current: absoluteIndex),
+          child: Container(
+            width: 96,
+            margin: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: isCurrent
+                    ? Theme.of(context).colorScheme.primary
+                    : Colors.transparent,
+                width: 3,
+              ),
             ),
-          ),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              switch (thumbnail) {
-                AsyncData(:final value) => Image.memory(
-                  _asBytes(value),
-                  fit: BoxFit.cover,
-                ),
-                _ => const ColoredBox(color: Colors.black12),
-              },
-              // A translucent overlay — a channel independent of the
-              // current-entry border above — shows Review State at a glance.
-              if (mark.reviewed)
-                ColoredBox(
-                  color: mark.kept
-                      ? Colors.green.withValues(alpha: 0.35)
-                      : Colors.black.withValues(alpha: 0.45),
-                ),
-              if (mark.kept)
-                const Positioned(
-                  left: 4,
-                  bottom: 4,
-                  child: Icon(
-                    Icons.check_circle,
-                    size: 16,
-                    color: Colors.greenAccent,
-                    key: Key('kept-badge'),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                switch (thumbnail) {
+                  AsyncData(:final value) => Image.memory(
+                    _asBytes(value),
+                    fit: BoxFit.cover,
                   ),
-                )
-              else if (mark.isDiscard)
-                const Positioned(
-                  left: 4,
-                  bottom: 4,
-                  child: Icon(
-                    Icons.remove_circle,
-                    size: 16,
-                    color: Colors.white70,
-                    key: Key('discard-badge'),
+                  _ => const ColoredBox(color: Colors.black12),
+                },
+                // A translucent overlay — a channel independent of the
+                // current-entry border above — shows Review State at a glance.
+                if (mark.reviewed)
+                  ColoredBox(
+                    color: mark.kept
+                        ? Colors.green.withValues(alpha: 0.35)
+                        : Colors.black.withValues(alpha: 0.45),
                   ),
-                ),
-              if (entry.isStacked)
-                const Positioned(
-                  right: 4,
-                  bottom: 4,
-                  child: Icon(
-                    Icons.collections_outlined,
-                    size: 16,
-                    key: Key('stacked-badge'),
+                if (mark.kept)
+                  const Positioned(
+                    left: 4,
+                    bottom: 4,
+                    child: Icon(
+                      Icons.check_circle,
+                      size: 16,
+                      color: Colors.greenAccent,
+                      key: Key('kept-badge'),
+                    ),
+                  )
+                else if (mark.isDiscard)
+                  const Positioned(
+                    left: 4,
+                    bottom: 4,
+                    child: Icon(
+                      Icons.remove_circle,
+                      size: 16,
+                      color: Colors.white70,
+                      key: Key('discard-badge'),
+                    ),
                   ),
-                ),
-            ],
+                if (entry.isStacked)
+                  const Positioned(
+                    right: 4,
+                    bottom: 4,
+                    child: Icon(
+                      Icons.collections_outlined,
+                      size: 16,
+                      key: Key('stacked-badge'),
+                    ),
+                  ),
+              ],
+            ),
           ),
         );
       },
@@ -557,7 +619,9 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToCurrent(animate: false));
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _scrollToCurrent(animate: false),
+    );
   }
 
   @override
@@ -584,7 +648,8 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
     if (!_controller.hasClients) return;
     final row = widget.state.currentIndex ~/ _columnCount;
     final viewport = _controller.position.viewportDimension;
-    final target = (row * _targetTileExtent) - (viewport - _targetTileExtent) / 2;
+    final target =
+        (row * _targetTileExtent) - (viewport - _targetTileExtent) / 2;
     final clamped = target.clamp(0.0, _controller.position.maxScrollExtent);
 
     if (animate) {
@@ -600,10 +665,14 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
 
   /// A viewport-local position (as `GestureDetector` reports it) translated
   /// into grid-content coordinates, by folding in how far scrolled down.
-  Offset _toContent(Offset local) => Offset(local.dx, local.dy + _controller.offset);
+  Offset _toContent(Offset local) =>
+      Offset(local.dx, local.dy + _controller.offset);
 
   int _indexAtContent(Offset point) {
-    final col = (point.dx / _targetTileExtent).floor().clamp(0, _columnCount - 1);
+    final col = (point.dx / _targetTileExtent).floor().clamp(
+      0,
+      _columnCount - 1,
+    );
     final row = (point.dy / _targetTileExtent).floor().clamp(0, _maxRow);
     return (row * _columnCount + col).clamp(0, _lastIndex);
   }
@@ -624,7 +693,10 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
   void _onPanUpdate(DragUpdateDetails details) {
     final start = _dragStart;
     if (start == null) return;
-    setState(() => _dragRect = Rect.fromPoints(start, _toContent(details.localPosition)));
+    setState(
+      () =>
+          _dragRect = Rect.fromPoints(start, _toContent(details.localPosition)),
+    );
   }
 
   void _onPanEnd(DragEndDetails details) {
@@ -649,7 +721,10 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
       tileExtent: _targetTileExtent,
       itemCount: widget.state.reviewSet.length,
     );
-    notifier.replaceSelection(indices.isEmpty ? {current} : indices, current: current);
+    notifier.replaceSelection(
+      indices.isEmpty ? {current} : indices,
+      current: current,
+    );
   }
 
   @override
@@ -660,7 +735,10 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        _columnCount = (constraints.maxWidth / _targetTileExtent).floor().clamp(1, 1 << 20);
+        _columnCount = (constraints.maxWidth / _targetTileExtent).floor().clamp(
+          1,
+          1 << 20,
+        );
 
         return GestureDetector(
           onPanDown: _onPanDown,
@@ -697,8 +775,11 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
                       child: Container(
                         key: const Key('rubber-band'),
                         decoration: BoxDecoration(
-                          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
-                          border: Border.all(color: Theme.of(context).colorScheme.primary),
+                          color: Theme.of(context).colorScheme.primary
+                              .withValues(alpha: 0.15),
+                          border: Border.all(
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
                         ),
                       ),
                     ),
@@ -722,13 +803,17 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
     final mark = marks[entry.assetId] ?? MarkState.unreviewed;
     final isCurrent = index == state.currentIndex;
     final isSelected = state.selectedIndices.contains(index);
-    final thumbnail = ref.watch(thumbnailProvider(album.viewingAccountId, entry.assetId));
+    final thumbnail = ref.watch(
+      thumbnailProvider(album.viewingAccountId, entry.assetId),
+    );
 
     return Container(
       margin: const EdgeInsets.all(2),
       decoration: BoxDecoration(
         border: Border.all(
-          color: isCurrent ? Theme.of(context).colorScheme.primary : Colors.transparent,
+          color: isCurrent
+              ? Theme.of(context).colorScheme.primary
+              : Colors.transparent,
           width: 3,
         ),
       ),
@@ -736,7 +821,10 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
         fit: StackFit.expand,
         children: [
           switch (thumbnail) {
-            AsyncData(:final value) => Image.memory(_asBytes(value), fit: BoxFit.cover),
+            AsyncData(:final value) => Image.memory(
+              _asBytes(value),
+              fit: BoxFit.cover,
+            ),
             _ => const ColoredBox(color: Colors.black12),
           },
           if (mark.reviewed)
@@ -748,7 +836,8 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
           if (isSelected)
             ColoredBox(
               key: const Key('grid-tile-selected'),
-              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.25),
+              color: Theme.of(context).colorScheme.primary
+                  .withValues(alpha: 0.25),
             ),
           if (mark.kept)
             const Positioned(

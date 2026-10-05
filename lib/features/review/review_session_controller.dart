@@ -62,8 +62,9 @@ class ReviewSessionState {
   ReviewEntry get current => reviewSet.entries[currentIndex];
 
   /// The Asset ids under [selectedIndices], in no particular order.
-  Set<String> get selectedAssetIds =>
-      {for (final i in selectedIndices) reviewSet.entries[i].assetId};
+  Set<String> get selectedAssetIds => {
+    for (final i in selectedIndices) reviewSet.entries[i].assetId,
+  };
 
   /// The Owner badge for [ownerId], or null if genuinely unknown — should
   /// never happen for an Asset drawn from this Session's own Album.
@@ -74,11 +75,19 @@ class ReviewSessionState {
     return null;
   }
 
+  /// The first absolute Review Set index in the filmstrip's [radius]-wide
+  /// window — shared with [filmstripWindow] so a caller mapping a tile back
+  /// to its real index can't drift out of sync with what's actually shown.
+  int filmstripStart(int radius) {
+    if (reviewSet.isEmpty) return 0;
+    return (currentIndex - radius).clamp(0, reviewSet.length - 1);
+  }
+
   /// The filmstrip's visible entries: up to [radius] on each side of the
   /// current position, clamped at the Review Set's ends rather than thrown.
   List<ReviewEntry> filmstripWindow(int radius) {
     if (reviewSet.isEmpty) return const [];
-    final start = (currentIndex - radius).clamp(0, reviewSet.length - 1);
+    final start = filmstripStart(radius);
     final end = (currentIndex + radius).clamp(0, reviewSet.length - 1);
     return reviewSet.entries.sublist(start, end + 1);
   }
@@ -185,7 +194,8 @@ class ReviewSession extends _$ReviewSession {
 
     _dwell = DwellTracker(
       duration: dwellDuration,
-      onDwelled: (assetId) => ref.read(marksServiceProvider).markReviewed(assetId),
+      onDwelled: (assetId) =>
+          ref.read(marksServiceProvider).markReviewed(assetId),
     );
     ref.onDispose(_dwell.dispose);
 
@@ -238,10 +248,12 @@ class ReviewSession extends _$ReviewSession {
   }
 
   /// `shift`+→: extends the selection one Asset forward from the anchor.
-  Future<void> extendSelectionNext() => _extendSelection(1, ReviewDirection.forward);
+  Future<void> extendSelectionNext() =>
+      _extendSelection(1, ReviewDirection.forward);
 
   /// `shift`+←: extends the selection one Asset backward from the anchor.
-  Future<void> extendSelectionPrevious() => _extendSelection(-1, ReviewDirection.backward);
+  Future<void> extendSelectionPrevious() =>
+      _extendSelection(-1, ReviewDirection.backward);
 
   /// cmd+click: adds [index] to the selection, or removes it if already
   /// selected, without touching any other selected index.
@@ -266,11 +278,17 @@ class ReviewSession extends _$ReviewSession {
   /// moves the current position to wherever the drag was released.
   Future<void> replaceSelection(Set<int> indices, {required int current}) {
     final currentState = state.value;
-    if (currentState == null || currentState.reviewSet.isEmpty) return Future.value();
+    if (currentState == null || currentState.reviewSet.isEmpty) {
+      return Future.value();
+    }
     final direction = current >= currentState.currentIndex
         ? ReviewDirection.forward
         : ReviewDirection.backward;
-    return _apply(current, direction, (c, i, d) => c._replacedSelection(indices, i, d));
+    return _apply(
+      current,
+      direction,
+      (c, i, d) => c._replacedSelection(indices, i, d),
+    );
   }
 
   /// `space`: marks every selected Asset Keep, or — if every one of them is
@@ -292,7 +310,9 @@ class ReviewSession extends _$ReviewSession {
   Future<void> markSelectionReviewed() async {
     final current = state.value;
     if (current == null || current.reviewSet.isEmpty) return;
-    await ref.read(marksServiceProvider).markSelectionReviewed(current.selectedAssetIds);
+    await ref
+        .read(marksServiceProvider)
+        .markSelectionReviewed(current.selectedAssetIds);
   }
 
   /// `shift+R`: resets every selected Asset fully to Unreviewed, Keep
@@ -300,7 +320,9 @@ class ReviewSession extends _$ReviewSession {
   Future<void> markSelectionUnreviewed() async {
     final current = state.value;
     if (current == null || current.reviewSet.isEmpty) return;
-    await ref.read(marksServiceProvider).markSelectionUnreviewed(current.selectedAssetIds);
+    await ref
+        .read(marksServiceProvider)
+        .markSelectionUnreviewed(current.selectedAssetIds);
   }
 
   /// Reverses the last Keep toggle, wherever in the app it happened.
@@ -351,7 +373,11 @@ class ReviewSession extends _$ReviewSession {
   Future<void> _apply(
     int newIndex,
     ReviewDirection direction,
-    ReviewSessionState Function(ReviewSessionState current, int newIndex, ReviewDirection direction)
+    ReviewSessionState Function(
+      ReviewSessionState current,
+      int newIndex,
+      ReviewDirection direction,
+    )
     transition,
   ) {
     final current = state.value!;

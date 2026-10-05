@@ -18,12 +18,73 @@ import '../../support/in_memory_image_cache.dart';
 /// A minimal valid 1x1 transparent PNG, so `Image.memory` decodes cleanly
 /// rather than reporting a decode error for every stubbed thumbnail/preview.
 const _onePixelPng = <int>[
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
-  0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
-  0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
-  0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+  0x89,
+  0x50,
+  0x4E,
+  0x47,
+  0x0D,
+  0x0A,
+  0x1A,
+  0x0A,
+  0x00,
+  0x00,
+  0x00,
+  0x0D,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x08,
+  0x06,
+  0x00,
+  0x00,
+  0x00,
+  0x1F,
+  0x15,
+  0xC4,
+  0x89,
+  0x00,
+  0x00,
+  0x00,
+  0x0A,
+  0x49,
+  0x44,
+  0x41,
+  0x54,
+  0x78,
+  0x9C,
+  0x63,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x05,
+  0x00,
+  0x01,
+  0x0D,
+  0x0A,
+  0x2D,
+  0xB4,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x49,
+  0x45,
+  0x4E,
+  0x44,
+  0xAE,
+  0x42,
+  0x60,
+  0x82,
 ];
 
 void main() {
@@ -110,11 +171,7 @@ void main() {
     addTearDown(() => db.close());
     addTearDown(container.dispose);
 
-    transport.stubJson('/server/version', {
-      'major': 3,
-      'minor': 3,
-      'patch': 0,
-    });
+    transport.stubJson('/server/version', {'major': 3, 'minor': 3, 'patch': 0});
     await container
         .read(accountsServiceProvider)
         .setServerUrl('https://immich.example');
@@ -179,7 +236,9 @@ void main() {
 
   testWidgets('shows a camera label when Immich reports one', (tester) async {
     final container = await buildContainer();
-    stubSearch([assetJson(0, exifInfo: {'make': 'Canon', 'model': 'EOS R5'})]);
+    stubSearch([
+      assetJson(0, exifInfo: {'make': 'Canon', 'model': 'EOS R5'}),
+    ]);
     transport.stubBytes('/assets/asset-0/thumbnail', _onePixelPng);
     final album = Album(
       id: 'album-1',
@@ -217,9 +276,33 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('clicking a filmstrip thumbnail jumps straight to that Asset', (
+    tester,
+  ) async {
+    final container = await buildContainer();
+    final album = stubAlbum(5);
+
+    await pumpReviewScreen(tester, container, album);
+    expect(find.text('asset-0.jpg'), findsOne);
+
+    // Tile width 96 plus its 4px margin on both sides - see _tileExtent.
+    const tileExtent = 104.0;
+    final topLeft = tester.getTopLeft(find.byType(ListView));
+    await tester.tapAt(
+      topLeft + const Offset(3 * tileExtent + tileExtent / 2, 48),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('asset-3.jpg'), findsOne);
+
+    await unmount(tester);
+  });
+
   testWidgets('a Stacked entry shows its badge', (tester) async {
     final container = await buildContainer();
-    stubSearch([assetJson(0, stack: {'id': 'stack-1'})]);
+    stubSearch([
+      assetJson(0, stack: {'id': 'stack-1'}),
+    ]);
     transport.stubJson('/stacks/stack-1', {
       'id': 'stack-1',
       'primaryAssetId': 'asset-0',
@@ -262,22 +345,23 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('Dwell earns Reviewed only once an entry stays current long enough', (
-    tester,
-  ) async {
-    final container = await buildContainer();
-    final album = stubAlbum(3);
-    await pumpReviewScreen(tester, container, album);
+  testWidgets(
+    'Dwell earns Reviewed only once an entry stays current long enough',
+    (tester) async {
+      final container = await buildContainer();
+      final album = stubAlbum(3);
+      await pumpReviewScreen(tester, container, album);
 
-    await tester.pump(dwellDuration);
-    await tester.pumpAndSettle();
+      await tester.pump(dwellDuration);
+      await tester.pumpAndSettle();
 
-    // asset-0 dwelled without being Kept: Discard. asset-1/asset-2 were
-    // never current, so they stay Unreviewed.
-    expect(countsText(tester), 'Keep 0 · Discard 1 · Unreviewed 2');
+      // asset-0 dwelled without being Kept: Discard. asset-1/asset-2 were
+      // never current, so they stay Unreviewed.
+      expect(countsText(tester), 'Keep 0 · Discard 1 · Unreviewed 2');
 
-    await unmount(tester);
-  });
+      await unmount(tester);
+    },
+  );
 
   testWidgets('holding → rapidly leaves every intermediate entry Unreviewed', (
     tester,
@@ -357,26 +441,27 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('live counts reflect Keep and Dwell-earned Discard as they happen', (
-    tester,
-  ) async {
-    final container = await buildContainer();
-    final album = stubAlbum(3);
-    await pumpReviewScreen(tester, container, album);
-    // Settling the initial mount already earns asset-0 Reviewed via Dwell.
-    expect(countsText(tester), 'Keep 0 · Discard 1 · Unreviewed 2');
+  testWidgets(
+    'live counts reflect Keep and Dwell-earned Discard as they happen',
+    (tester) async {
+      final container = await buildContainer();
+      final album = stubAlbum(3);
+      await pumpReviewScreen(tester, container, album);
+      // Settling the initial mount already earns asset-0 Reviewed via Dwell.
+      expect(countsText(tester), 'Keep 0 · Discard 1 · Unreviewed 2');
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.space);
-    await tester.pumpAndSettle();
-    expect(countsText(tester), 'Keep 1 · Discard 0 · Unreviewed 2');
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      expect(countsText(tester), 'Keep 1 · Discard 0 · Unreviewed 2');
 
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-    await tester.pump(dwellDuration);
-    await tester.pumpAndSettle();
-    expect(countsText(tester), 'Keep 1 · Discard 1 · Unreviewed 1');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump(dwellDuration);
+      await tester.pumpAndSettle();
+      expect(countsText(tester), 'Keep 1 · Discard 1 · Unreviewed 1');
 
-    await unmount(tester);
-  });
+      await unmount(tester);
+    },
+  );
 
   testWidgets('zoom keys adjust the view and fetch full resolution past fit', (
     tester,
