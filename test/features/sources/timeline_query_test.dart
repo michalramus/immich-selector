@@ -1,0 +1,121 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:immich_selector/core/immich/immich_asset.dart';
+import 'package:immich_selector/core/immich/search.dart';
+import 'package:immich_selector/features/sources/timeline_query.dart';
+
+void main() {
+  group('TimelineQuery.year', () {
+    test('bounds the whole year, exclusive upper bound', () {
+      final query = TimelineQuery.year(2020, accountIds: const ['user-michal']);
+
+      expect(query.takenAtFrom, DateTime(2020));
+      expect(query.takenAtTo, DateTime(2021));
+    });
+  });
+
+  group('TimelineQuery.month', () {
+    test('bounds a single month', () {
+      final query = TimelineQuery.month(
+        2020,
+        6,
+        accountIds: const ['user-michal'],
+      );
+
+      expect(query.takenAtFrom, DateTime(2020, 6));
+      expect(query.takenAtTo, DateTime(2020, 7));
+    });
+
+    test('December rolls over into January of the next year', () {
+      final query = TimelineQuery.month(
+        2020,
+        12,
+        accountIds: const ['user-michal'],
+      );
+
+      expect(query.takenAtFrom, DateTime(2020, 12));
+      expect(query.takenAtTo, DateTime(2021));
+    });
+  });
+
+  group('toFilter', () {
+    test('maps every field onto ImmichAssetFilter', () {
+      final query = TimelineQuery.year(
+        2020,
+        accountIds: const ['user-michal'],
+        inAnyAlbum: false,
+        mediaType: AssetType.video,
+        includeArchived: true,
+        unratedOnly: true,
+        hasPeople: true,
+        minFileSizeBytes: 1000,
+        favorite: false,
+      );
+
+      final filter = query.toFilter();
+
+      expect(filter.takenAtFrom, DateTime(2020));
+      expect(filter.takenAtTo, DateTime(2021));
+      expect(filter.inAnyAlbum, isFalse);
+      expect(filter.mediaType, AssetType.video);
+      expect(filter.includeArchived, isTrue);
+      expect(filter.unratedOnly, isTrue);
+      expect(filter.hasPeople, isTrue);
+      expect(filter.minFileSizeBytes, 1000);
+      expect(filter.favorite, isFalse);
+    });
+
+    test('an all-time, no-extra-filters query maps to the open filter', () {
+      final query = TimelineQuery(accountIds: const ['user-michal']);
+
+      expect(query.toFilter().toFilterJson(), const ImmichAssetFilter().toFilterJson());
+    });
+  });
+
+  group('title', () {
+    test('a year query', () {
+      final query = TimelineQuery.year(2020, accountIds: const ['user-michal']);
+      expect(query.title, '2020');
+    });
+
+    test('a month query', () {
+      final query = TimelineQuery.month(
+        2020,
+        6,
+        accountIds: const ['user-michal'],
+      );
+      expect(query.title, 'June 2020');
+    });
+
+    test('an all-time query', () {
+      final query = TimelineQuery(accountIds: const ['user-michal']);
+      expect(query.title, 'Timeline Query');
+    });
+
+    test('an arbitrary custom range shows the inclusive last day', () {
+      final query = TimelineQuery(
+        accountIds: const ['user-michal'],
+        // takenAtTo is exclusive, so the inclusive last day is 2020-07-02.
+        takenAtFrom: DateTime(2020, 6, 15),
+        takenAtTo: DateTime(2020, 7, 3),
+      );
+      expect(query.title, '2020-06-15 – 2020-07-02');
+    });
+  });
+
+  group('equality', () {
+    test('structurally identical instances are equal', () {
+      final a = TimelineQuery.year(2020, accountIds: const ['user-michal']);
+      final b = TimelineQuery.year(2020, accountIds: const ['user-michal']);
+
+      expect(a, b);
+      expect(a.hashCode, b.hashCode);
+    });
+
+    test('a difference in accountIds makes them unequal', () {
+      final a = TimelineQuery.year(2020, accountIds: const ['user-michal']);
+      final b = TimelineQuery.year(2020, accountIds: const ['user-other']);
+
+      expect(a, isNot(b));
+    });
+  });
+}

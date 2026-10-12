@@ -1,0 +1,221 @@
+import '../../core/date_format.dart';
+import '../../core/immich/immich_asset.dart';
+import '../../core/immich/search.dart';
+
+const _monthNames = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/// A Timeline Query, the second Source: a filter over every included
+/// Account's Assets, gathered and merged into one chronological stream
+/// (CONTEXT.md).
+///
+/// `takenAtFrom`/`takenAtTo` are the actual bounds a Review Session searches
+/// with; [year]/[month] are convenience constructors that compute them -
+/// there is no separate "mode" stored, so a Review Session never needs to
+/// know how the bounds were chosen.
+class TimelineQuery {
+  const TimelineQuery({
+    required this.accountIds,
+    this.takenAtFrom,
+    this.takenAtTo,
+    this.inAnyAlbum,
+    this.mediaType,
+    this.includeArchived = false,
+    this.unratedOnly = false,
+    this.hasPeople,
+    this.minFileSizeBytes,
+    this.favorite,
+  });
+
+  /// Everything from [year] - [takenAtTo] is the exclusive start of the next
+  /// year, not Dec 31, so a plain capture-time comparison never misses the
+  /// last moment of the year.
+  factory TimelineQuery.year(
+    int year, {
+    required List<String> accountIds,
+    bool? inAnyAlbum,
+    AssetType? mediaType,
+    bool includeArchived = false,
+    bool unratedOnly = false,
+    bool? hasPeople,
+    int? minFileSizeBytes,
+    bool? favorite,
+  }) => TimelineQuery(
+    accountIds: accountIds,
+    takenAtFrom: DateTime(year),
+    takenAtTo: DateTime(year + 1),
+    inAnyAlbum: inAnyAlbum,
+    mediaType: mediaType,
+    includeArchived: includeArchived,
+    unratedOnly: unratedOnly,
+    hasPeople: hasPeople,
+    minFileSizeBytes: minFileSizeBytes,
+    favorite: favorite,
+  );
+
+  /// Everything from [year]/[month] - [takenAtTo] is the exclusive first day
+  /// of the following month, rolling over into January of [year] + 1 for
+  /// December.
+  factory TimelineQuery.month(
+    int year,
+    int month, {
+    required List<String> accountIds,
+    bool? inAnyAlbum,
+    AssetType? mediaType,
+    bool includeArchived = false,
+    bool unratedOnly = false,
+    bool? hasPeople,
+    int? minFileSizeBytes,
+    bool? favorite,
+  }) => TimelineQuery(
+    accountIds: accountIds,
+    takenAtFrom: DateTime(year, month),
+    // DateTime(year, 13) rolls over to January of year + 1 on its own.
+    takenAtTo: DateTime(year, month + 1),
+    inAnyAlbum: inAnyAlbum,
+    mediaType: mediaType,
+    includeArchived: includeArchived,
+    unratedOnly: unratedOnly,
+    hasPeople: hasPeople,
+    minFileSizeBytes: minFileSizeBytes,
+    favorite: favorite,
+  );
+
+  /// Inclusive lower bound on capture time; null means open-ended.
+  final DateTime? takenAtFrom;
+
+  /// Exclusive upper bound on capture time; null means open-ended.
+  final DateTime? takenAtTo;
+
+  /// Tri-state: null means any, true/false restricts to Assets in at least
+  /// one Album / in none.
+  final bool? inAnyAlbum;
+
+  /// Restricts to one media type; null means any.
+  final AssetType? mediaType;
+
+  /// Whether Archived Assets are included. Off by default (CONTEXT.md).
+  final bool includeArchived;
+
+  /// Restricts to Assets with no rating at all.
+  final bool unratedOnly;
+
+  /// Tri-state: null means any, true/false restricts to Assets with/without
+  /// a recognised person.
+  final bool? hasPeople;
+
+  /// Restricts to Assets at least this many bytes, if set.
+  final int? minFileSizeBytes;
+
+  /// Tri-state: null means any, true/false restricts to favourite/
+  /// non-favourite Assets.
+  final bool? favorite;
+
+  /// Which configured Accounts this query covers - one search per Account,
+  /// merged client-side (CONTEXT.md).
+  final List<String> accountIds;
+
+  /// Every field this query asks Immich's search for, [accountIds] aside -
+  /// that one drives *which* searches run, not what each one asks for.
+  ImmichAssetFilter toFilter() => ImmichAssetFilter(
+    takenAtFrom: takenAtFrom,
+    takenAtTo: takenAtTo,
+    inAnyAlbum: inAnyAlbum,
+    mediaType: mediaType,
+    includeArchived: includeArchived,
+    unratedOnly: unratedOnly,
+    hasPeople: hasPeople,
+    minFileSizeBytes: minFileSizeBytes,
+    favorite: favorite,
+  );
+
+  /// A human-readable label for the Review Set's screen title.
+  ///
+  /// Recognises the clean year/month shapes [TimelineQuery.year]/
+  /// [TimelineQuery.month] produce; anything else with bounds falls back to
+  /// the same "from"/"until"/range phrasing the Album browser already uses
+  /// for a date range, so the two Sources read consistently.
+  String get title {
+    final from = takenAtFrom;
+    final to = takenAtTo;
+
+    if (from != null && to != null) {
+      if (_isStartOfYear(from) && to == DateTime(from.year + 1)) {
+        return '${from.year}';
+      }
+      if (_isStartOfMonth(from) && to == _nextMonth(from)) {
+        return '${_monthNames[from.month - 1]} ${from.year}';
+      }
+    }
+
+    if (from == null && to == null) return 'Timeline Query';
+    if (from == null) return 'until ${formatDate(to!.subtract(const Duration(days: 1)))}';
+    if (to == null) return 'from ${formatDate(from)}';
+    return '${formatDate(from)} – ${formatDate(to.subtract(const Duration(days: 1)))}';
+  }
+
+  bool _isStartOfYear(DateTime date) =>
+      date.month == 1 && date.day == 1 && _isMidnight(date);
+
+  bool _isStartOfMonth(DateTime date) => date.day == 1 && _isMidnight(date);
+
+  bool _isMidnight(DateTime date) =>
+      date.hour == 0 &&
+      date.minute == 0 &&
+      date.second == 0 &&
+      date.millisecond == 0 &&
+      date.microsecond == 0;
+
+  DateTime _nextMonth(DateTime date) => DateTime(date.year, date.month + 1);
+
+  @override
+  bool operator ==(Object other) =>
+      other is TimelineQuery &&
+      other.takenAtFrom == takenAtFrom &&
+      other.takenAtTo == takenAtTo &&
+      other.inAnyAlbum == inAnyAlbum &&
+      other.mediaType == mediaType &&
+      other.includeArchived == includeArchived &&
+      other.unratedOnly == unratedOnly &&
+      other.hasPeople == hasPeople &&
+      other.minFileSizeBytes == minFileSizeBytes &&
+      other.favorite == favorite &&
+      _listEquals(other.accountIds, accountIds);
+
+  @override
+  int get hashCode => Object.hash(
+    takenAtFrom,
+    takenAtTo,
+    inAnyAlbum,
+    mediaType,
+    includeArchived,
+    unratedOnly,
+    hasPeople,
+    minFileSizeBytes,
+    favorite,
+    Object.hashAll(accountIds),
+  );
+
+  @override
+  String toString() => 'TimelineQuery($title, accounts: $accountIds)';
+}
+
+bool _listEquals(List<Object?> a, List<Object?> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
