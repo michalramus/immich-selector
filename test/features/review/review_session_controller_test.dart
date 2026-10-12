@@ -10,6 +10,8 @@ import 'package:immich_selector/features/review/marks_providers.dart';
 import 'package:immich_selector/features/review/marks_service.dart';
 import 'package:immich_selector/features/review/review_session_controller.dart';
 import 'package:immich_selector/features/sources/album.dart';
+import 'package:immich_selector/features/sources/source.dart';
+import 'package:immich_selector/features/sources/timeline_query.dart';
 
 import '../../support/fake_keychain.dart';
 import '../../support/fake_transport.dart';
@@ -77,7 +79,11 @@ void main() {
   /// A non-shared Album of [count] unstacked Assets, chronological by index,
   /// served in one page from the metadata-search endpoint - the only place
   /// `GET /albums/{id}` doesn't carry an `assets` field.
-  Album stubAlbum(int count, {String albumId = 'album-1'}) {
+  ///
+  /// Returns a [Source] (not a bare [Album]) since that's all this file's
+  /// tests ever do with it — every call site below just hands the result
+  /// straight to `reviewSessionProvider`.
+  Source stubAlbum(int count, {String albumId = 'album-1'}) {
     transport.stubJson('/search/metadata', {
       'assets': {
         'items': List.generate(count, assetJson),
@@ -87,14 +93,16 @@ void main() {
       },
       'albums': {'items': <Object?>[], 'count': 0, 'total': 0},
     });
-    return Album(
-      id: albumId,
-      name: 'Test Album',
-      assetCount: count,
-      createdAt: DateTime(2024),
-      updatedAt: DateTime(2024),
-      viewingAccountId: 'user-michal',
-      owners: const [owner],
+    return AlbumSource(
+      Album(
+        id: albumId,
+        name: 'Test Album',
+        assetCount: count,
+        createdAt: DateTime(2024),
+        updatedAt: DateTime(2024),
+        viewingAccountId: 'user-michal',
+        owners: const [owner],
+      ),
     );
   }
 
@@ -487,8 +495,8 @@ void main() {
     // elapsing fake time can fire its pending disposal and silently restart
     // build() mid-test. container.listen(...) pins it, matching what the
     // real screen's ref.watch does for as long as it's on screen.
-    void pin(Album album) {
-      container.listen(reviewSessionProvider(album), (_, _) {});
+    void pin(Source source) {
+      container.listen(reviewSessionProvider(source), (_, _) {});
       // marksProvider is keepAlive, but its stream still needs a listener to
       // start — without this its first emission may not have landed yet
       // when a test reads it right after a write.
@@ -625,6 +633,154 @@ void main() {
             reason: '31 Assets ahead is one too many',
           );
         });
+      },
+    );
+  });
+
+  group('TimelineQuerySource', () {
+    const partnerUser = {
+      'id': 'user-partner',
+      'name': 'Partner',
+      'email': 'partner@example.com',
+    };
+
+    Map<String, Object?> timelineAssetJson(
+      String ownerId,
+      int index,
+      DateTime capturedAt,
+    ) => {
+      'id': '$ownerId-asset-$index',
+      'ownerId': ownerId,
+      'originalFileName': '$ownerId-asset-$index.jpg',
+      'fileCreatedAt': capturedAt.toIso8601String(),
+      'type': 'IMAGE',
+    };
+
+    Map<String, Object?> searchPage(List<Map<String, Object?>> items) => {
+      'assets': {
+        'items': items,
+        'count': items.length,
+        'total': items.length,
+        'nextCursor': null,
+      },
+      'albums': {'items': <Object?>[], 'count': 0, 'total': 0},
+    };
+
+    test(
+      'a single-Account Timeline Query builds a Review Set from the search',
+      () async {
+        transport.stubJson(
+          '/search/metadata',
+          searchPage([
+            timelineAssetJson('user-michal', 0, DateTime(2024, 1, 1)),
+            timelineAssetJson('user-michal', 1, DateTime(2024, 1, 2)),
+          ]),
+        );
+
+        final query = TimelineQuery.year(2024, accountIds: ['user-michal']);
+        final state = await container.read(
+          reviewSessionProvider(TimelineQuerySource(query)).future,
+        );
+
+        expect(state.reviewSet.length, 2);
+        expect(
+          state.reviewSet.entries.every(
+            (e) => e.viewingAccountId == 'user-michal',
+          ),
+          isTrue,
+        );
+        expect(state.owners.single.id, 'user-michal');
+        expect(state.owners.single.assetCount, 2);
+        expect(state.owners.single.hasAccount, isTrue);
+      },
+    );
+
+    test(
+      'two included Accounts each search separately and merge chronologically',
+      () async {
+        transport.stubJson('/users/me', partnerUser);
+        await container.read(accountsServiceProvider).addAccount(
+          'secret-partner',
+        );
+
+        transport.stubJsonSequence('/search/metadata', [
+          searchPage([
+            timelineAssetJson('user-michal', 0, DateTime(2024, 6, 15)),
+          ]),
+          searchPage([
+            timelineAssetJson('user-partner', 0, DateTime(2024, 1, 1)),
+            timelineAssetJson('user-partner', 1, DateTime(2024, 12, 31)),
+          ]),
+        ]);
+
+        final query = TimelineQuery.year(
+          2024,
+          accountIds: ['user-michal', 'user-partner'],
+        );
+        final state = await container.read(
+          reviewSessionProvider(TimelineQuerySource(query)).future,
+        );
+
+        expect(state.reviewSet.entries.map((e) => e.assetId), [
+          'user-partner-asset-0',
+          'user-michal-asset-0',
+          'user-partner-asset-1',
+        ]);
+        expect(state.reviewSet.entries.map((e) => e.viewingAccountId), [
+          'user-partner',
+          'user-michal',
+          'user-partner',
+        ]);
+
+        final searchRequests = transport.requests
+            .where((r) => r.path == '/search/metadata')
+            .toList();
+        expect(searchRequests, hasLength(2));
+        expect(
+          searchRequests[0].headers['x-api-key'],
+          'secret',
+          reason: 'user-michal was included first',
+        );
+        expect(searchRequests[1].headers['x-api-key'], 'secret-partner');
+
+        expect(
+          state.owners.map((o) => (o.id, o.assetCount)).toSet(),
+          {('user-michal', 1), ('user-partner', 2)},
+        );
+        expect(state.owners.every((o) => o.hasAccount), isTrue);
+      },
+    );
+
+    test(
+      "a Stack on a Timeline Query entry is fetched with its owning Account's key",
+      () async {
+        transport.stubJson(
+          '/search/metadata',
+          searchPage([
+            {
+              ...timelineAssetJson('user-michal', 0, DateTime(2024, 1, 1)),
+              'stack': {'id': 'stack-1'},
+            },
+          ]),
+        );
+        transport.stubJson('/stacks/stack-1', {
+          'id': 'stack-1',
+          'primaryAssetId': 'user-michal-asset-0',
+          'assets': [
+            timelineAssetJson('user-michal', 0, DateTime(2024, 1, 1)),
+            timelineAssetJson('user-michal', 2, DateTime(2024, 1, 1)),
+          ],
+        });
+
+        final query = TimelineQuery.year(2024, accountIds: ['user-michal']);
+        await container.read(
+          reviewSessionProvider(TimelineQuerySource(query)).future,
+        );
+
+        final stackRequest = transport.requests.singleWhere(
+          (r) => r.path == '/stacks/stack-1',
+        );
+        expect(stackRequest.headers['x-api-key'], 'secret');
       },
     );
   });

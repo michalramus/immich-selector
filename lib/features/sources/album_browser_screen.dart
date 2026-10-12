@@ -8,6 +8,7 @@ import '../review/image_providers.dart';
 import '../review/review_screen.dart';
 import 'album.dart';
 import 'album_sort.dart';
+import 'source.dart';
 import 'sources_providers.dart';
 
 /// Browsing the Albums the configured Accounts can see, and starting a
@@ -285,7 +286,7 @@ class _AlbumCard extends StatelessWidget {
                   child: FilledButton(
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => ReviewScreen(album: album),
+                        builder: (_) => ReviewScreen(source: AlbumSource(album)),
                       ),
                     ),
                     child: const Text('Start Review'),

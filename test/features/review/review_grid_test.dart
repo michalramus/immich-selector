@@ -13,6 +13,7 @@ import 'package:immich_selector/features/review/review_session_controller.dart';
 import 'package:immich_selector/features/review/video_playback.dart';
 import 'package:immich_selector/features/review/video_providers.dart';
 import 'package:immich_selector/features/sources/album.dart';
+import 'package:immich_selector/features/sources/source.dart';
 
 import '../../support/fake_keychain.dart';
 import '../../support/fake_transport.dart';
@@ -186,7 +187,7 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: MaterialApp(home: ReviewScreen(album: album)),
+        child: MaterialApp(home: ReviewScreen(source: AlbumSource(album))),
       ),
     );
     await tester.pumpAndSettle();

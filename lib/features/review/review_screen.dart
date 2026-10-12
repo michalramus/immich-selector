@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/date_format.dart';
 import '../../core/immich/immich_asset.dart';
 import '../sources/album.dart';
+import '../sources/source.dart';
 import 'grid_geometry.dart';
 import 'image_providers.dart';
 import 'marks_providers.dart';
@@ -104,7 +105,7 @@ Future<void> showSelectionContextMenu(
   }
 }
 
-/// One culling pass over an Album's Review Set: viewer or grid, filmstrip,
+/// One culling pass over a Source's Review Set: viewer or grid, filmstrip,
 /// `→`/`←`, Keep marking with Dwell-earned Reviewed, live counts, undo,
 /// zoom, and — shared across both views — a selection with bulk actions.
 ///
@@ -112,22 +113,22 @@ Future<void> showSelectionContextMenu(
 /// pause/resume, `J`/`L` scrub and a draggable scrub bar (#6) — `space`
 /// still means Keep, never play/pause, exactly as it does for a photo.
 class ReviewScreen extends ConsumerWidget {
-  const ReviewScreen({required this.album, super.key});
+  const ReviewScreen({required this.source, super.key});
 
-  final Album album;
+  final Source source;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final session = ref.watch(reviewSessionProvider(album));
+    final session = ref.watch(reviewSessionProvider(source));
 
     return Scaffold(
-      appBar: AppBar(title: Text(album.name)),
+      appBar: AppBar(title: Text(source.title)),
       body: switch (session) {
         AsyncError(:final error) => Center(child: Text('$error')),
         AsyncData(:final value) =>
           value.reviewSet.isEmpty
-              ? const Center(child: Text('Nothing to review in this Album.'))
-              : _ReviewShell(album: album, state: value),
+              ? Center(child: Text('Nothing to review in "${source.title}".'))
+              : _ReviewShell(source: source, state: value),
         _ => const Center(child: CircularProgressIndicator()),
       },
     );
@@ -140,9 +141,9 @@ class ReviewScreen extends ConsumerWidget {
 /// what makes "switching never loses your place" trivially true: neither
 /// view is ever unmounted along with the state the other needs.
 class _ReviewShell extends ConsumerStatefulWidget {
-  const _ReviewShell({required this.album, required this.state});
+  const _ReviewShell({required this.source, required this.state});
 
-  final Album album;
+  final Source source;
   final ReviewSessionState state;
 
   @override
@@ -160,11 +161,11 @@ class _ReviewShellState extends ConsumerState<_ReviewShell> {
 
   @override
   Widget build(BuildContext context) {
-    final album = widget.album;
+    final source = widget.source;
     final state = widget.state;
     final marks = ref.watch(marksProvider).value ?? const {};
     final counts = computeReviewCounts(state.reviewSet, marks);
-    final notifier = ref.read(reviewSessionProvider(album).notifier);
+    final notifier = ref.read(reviewSessionProvider(source).notifier);
 
     // The sole Focus/autofocus for this screen — both _ReviewBody's own
     // (zoom-only) CallbackShortcuts and this one share it, since Flutter
@@ -197,8 +198,8 @@ class _ReviewShellState extends ConsumerState<_ReviewShell> {
         children: [
           Expanded(
             child: switch (_mode) {
-              ReviewViewMode.viewer => _ReviewBody(album: album, state: state),
-              ReviewViewMode.grid => _ReviewGrid(album: album, state: state),
+              ReviewViewMode.viewer => _ReviewBody(source: source, state: state),
+              ReviewViewMode.grid => _ReviewGrid(source: source, state: state),
             },
           ),
           Row(
@@ -228,9 +229,9 @@ class _SelectionBar extends StatelessWidget {
 }
 
 class _ReviewBody extends ConsumerStatefulWidget {
-  const _ReviewBody({required this.album, required this.state});
+  const _ReviewBody({required this.source, required this.state});
 
-  final Album album;
+  final Source source;
   final ReviewSessionState state;
 
   @override
@@ -395,12 +396,12 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
 
   @override
   Widget build(BuildContext context) {
-    final album = widget.album;
+    final source = widget.source;
     final state = widget.state;
     final entry = state.current;
     final owner = state.ownerOf(entry.ownerId);
     final marks = ref.watch(marksProvider).value ?? const {};
-    final notifier = ref.read(reviewSessionProvider(album).notifier);
+    final notifier = ref.read(reviewSessionProvider(source).notifier);
 
     _syncVideo(entry);
 
@@ -436,7 +437,7 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
                       details.globalPosition,
                       notifier,
                     ),
-                    child: _buildViewer(album, entry, marks[entry.assetId]),
+                    child: _buildViewer(entry, marks[entry.assetId]),
                   );
                 },
               ),
@@ -444,7 +445,7 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
             _Metadata(entry: entry, owner: owner),
             SizedBox(
               height: 96,
-              child: _Filmstrip(album: album, state: state, marks: marks),
+              child: _Filmstrip(source: source, state: state, marks: marks),
             ),
           ],
         ),
@@ -452,13 +453,13 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
     );
   }
 
-  Widget _buildViewer(Album album, ReviewEntry entry, MarkState? mark) {
+  Widget _buildViewer(ReviewEntry entry, MarkState? mark) {
     if (entry.mediaType == AssetType.video) {
-      return _buildVideoViewer(album, entry, mark);
+      return _buildVideoViewer(entry, mark);
     }
 
     final previewAsync = ref.watch(
-      previewProvider(album.viewingAccountId, entry.assetId),
+      previewProvider(entry.viewingAccountId, entry.assetId),
     );
     if (previewAsync case AsyncError()) {
       return const ColoredBox(
@@ -481,7 +482,7 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
     }
 
     final originalAsync = _wantsOriginal
-        ? ref.watch(originalProvider(album.viewingAccountId, entry.assetId))
+        ? ref.watch(originalProvider(entry.viewingAccountId, entry.assetId))
         : null;
     final displayBytes = originalAsync?.value ?? previewBytes;
 
@@ -508,12 +509,12 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
 
   /// [_syncVideo] already built [_video] for a video [entry] before this
   /// ever runs — see the call at the top of `build`.
-  Widget _buildVideoViewer(Album album, ReviewEntry entry, MarkState? mark) {
+  Widget _buildVideoViewer(ReviewEntry entry, MarkState? mark) {
     final video = _video!;
 
     if (!_videoOpened) {
       final sourceAsync = ref.watch(
-        videoSourceProvider(album.viewingAccountId, entry.assetId),
+        videoSourceProvider(entry.viewingAccountId, entry.assetId),
       );
       switch (sourceAsync) {
         case AsyncError():
@@ -786,8 +787,8 @@ class _Metadata extends StatelessWidget {
   final ReviewEntry entry;
 
   /// Null should never happen for an Asset drawn from this Session's own
-  /// Album — falling back to the raw id keeps that an inert edge case rather
-  /// than a crash if it ever did.
+  /// Source — falling back to the raw id keeps that an inert edge case
+  /// rather than a crash if it ever did.
   final AlbumOwner? owner;
 
   @override
@@ -814,12 +815,12 @@ class _Metadata extends StatelessWidget {
 
 class _Filmstrip extends ConsumerStatefulWidget {
   const _Filmstrip({
-    required this.album,
+    required this.source,
     required this.state,
     required this.marks,
   });
 
-  final Album album;
+  final Source source;
   final ReviewSessionState state;
   final Map<String, MarkState> marks;
 
@@ -883,8 +884,8 @@ class _FilmstripState extends ConsumerState<_Filmstrip> {
   Widget build(BuildContext context) {
     final reviewSet = widget.state.reviewSet;
     final currentId = widget.state.current.assetId;
-    final album = widget.album;
-    final notifier = ref.read(reviewSessionProvider(album).notifier);
+    final source = widget.source;
+    final notifier = ref.read(reviewSessionProvider(source).notifier);
 
     return ListView.builder(
       controller: _controller,
@@ -903,7 +904,7 @@ class _FilmstripState extends ConsumerState<_Filmstrip> {
       itemBuilder: (context, absoluteIndex) {
         final entry = reviewSet.entries[absoluteIndex];
         final thumbnail = ref.watch(
-          thumbnailProvider(album.viewingAccountId, entry.assetId),
+          thumbnailProvider(entry.viewingAccountId, entry.assetId),
         );
         final isCurrent = entry.assetId == currentId;
         final isSelected = widget.state.selectedIndices.contains(absoluteIndex);
@@ -1032,9 +1033,9 @@ class _FilmstripState extends ConsumerState<_Filmstrip> {
 /// where cmd+click, shift+arrow (handled one level up, by `_ReviewShell`)
 /// and a rubber-band drag all work the same selection as the viewer.
 class _ReviewGrid extends ConsumerStatefulWidget {
-  const _ReviewGrid({required this.album, required this.state});
+  const _ReviewGrid({required this.source, required this.state});
 
-  final Album album;
+  final Source source;
   final ReviewSessionState state;
 
   @override
@@ -1129,7 +1130,7 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
 
   void _onPanDown(DragDownDetails details) {
     final point = _toContent(details.localPosition);
-    final notifier = ref.read(reviewSessionProvider(widget.album).notifier);
+    final notifier = ref.read(reviewSessionProvider(widget.source).notifier);
     if (HardwareKeyboard.instance.isMetaPressed) {
       _dragStart = null;
       notifier.toggleIndexSelection(_indexAtContent(point));
@@ -1162,7 +1163,7 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
     setState(() {});
     if (rect == null || start == null) return;
 
-    final notifier = ref.read(reviewSessionProvider(widget.album).notifier);
+    final notifier = ref.read(reviewSessionProvider(widget.source).notifier);
     if (rect.width < _clickThreshold && rect.height < _clickThreshold) {
       final index = _indexAtContent(start);
       notifier.replaceSelection({index}, current: index);
@@ -1186,7 +1187,7 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
   /// right-click an unselected one to act on just that tile, same as the
   /// usual "right-click selects first" convention.
   void _onSecondaryTapUp(TapUpDetails details) {
-    final notifier = ref.read(reviewSessionProvider(widget.album).notifier);
+    final notifier = ref.read(reviewSessionProvider(widget.source).notifier);
     final index = _indexAtContent(_toContent(details.localPosition));
     if (!widget.state.selectedIndices.contains(index)) {
       notifier.replaceSelection({index}, current: index);
@@ -1196,7 +1197,6 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
 
   @override
   Widget build(BuildContext context) {
-    final album = widget.album;
     final state = widget.state;
     final marks = ref.watch(marksProvider).value ?? const {};
 
@@ -1231,7 +1231,7 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
                   // smoothly rather than building every tile up front.
                   itemCount: state.reviewSet.length,
                   itemBuilder: (context, index) =>
-                      _tile(context, album, state, index, marks),
+                      _tile(context, state, index, marks),
                 ),
                 if (_dragRect case final rect?)
                   Positioned(
@@ -1262,7 +1262,6 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
 
   Widget _tile(
     BuildContext context,
-    Album album,
     ReviewSessionState state,
     int index,
     Map<String, MarkState> marks,
@@ -1272,7 +1271,7 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
     final isCurrent = index == state.currentIndex;
     final isSelected = state.selectedIndices.contains(index);
     final thumbnail = ref.watch(
-      thumbnailProvider(album.viewingAccountId, entry.assetId),
+      thumbnailProvider(entry.viewingAccountId, entry.assetId),
     );
 
     return Container(

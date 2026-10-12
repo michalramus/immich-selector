@@ -5,8 +5,10 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../core/cache/cache_providers.dart';
 import '../../core/immich/immich_asset.dart';
 import '../../core/immich/immich_client.dart';
+import '../../core/immich/stack.dart';
 import '../accounts/accounts_providers.dart';
 import '../sources/album.dart';
+import '../sources/source.dart';
 import 'dwell_tracker.dart';
 import 'marks_providers.dart';
 import 'review_set.dart';
@@ -166,7 +168,7 @@ class ReviewSessionState {
   );
 }
 
-/// One Review Session over one Album: assembling its Review Set and moving
+/// One Review Session over one Source: assembling its Review Set and moving
 /// through it with [next]/[previous].
 ///
 /// Nothing here is persisted — a Session lives only as long as something
@@ -174,23 +176,113 @@ class ReviewSessionState {
 @riverpod
 class ReviewSession extends _$ReviewSession {
   late ImmichClient _client;
-  late String _apiKey;
+
+  /// Which Account's key fetches media for which Account id. For an Album
+  /// this holds exactly one entry (its viewing Account); for a Timeline
+  /// Query, one per included Account — each Asset a search returns is that
+  /// Account's own, so [ReviewEntry.viewingAccountId] always resolves here.
+  late Map<String, String> _apiKeyByAccountId;
+
   late DwellTracker _dwell;
 
   @override
-  Future<ReviewSessionState> build(Album album) async {
+  Future<ReviewSessionState> build(Source source) async {
     final accounts = ref.watch(accountsServiceProvider);
     final serverUrl = await accounts.serverUrl();
-    final apiKey = await accounts.apiKeyFor(album.viewingAccountId);
-    if (serverUrl == null || apiKey == null) {
-      // SourcesService never hands out an Album without a usable viewing
-      // Account, so reaching this means that invariant broke upstream.
-      throw StateError(
-        'Album ${album.id} has no usable viewing Account to read it with.',
-      );
+    if (serverUrl == null) {
+      throw StateError('No server configured to read "${source.title}" from.');
     }
-    _apiKey = apiKey;
     _client = ref.watch(immichClientFactoryProvider)(Uri.parse(serverUrl));
+
+    final List<ImmichAsset> assets;
+    final List<AlbumOwner> owners;
+    final String Function(ImmichAsset asset) viewingAccountIdFor;
+    final Future<ImmichStack> Function(ImmichAsset asset) fetchStackFor;
+
+    switch (source) {
+      case AlbumSource(album: final album):
+        final apiKey = await accounts.apiKeyFor(album.viewingAccountId);
+        if (apiKey == null) {
+          // SourcesService never hands out an Album without a usable viewing
+          // Account, so reaching this means that invariant broke upstream.
+          throw StateError(
+            'Album ${album.id} has no usable viewing Account to read it with.',
+          );
+        }
+        _apiKeyByAccountId = {album.viewingAccountId: apiKey};
+
+        final collected = <ImmichAsset>[];
+        String? cursor;
+        do {
+          final page = await _client.searchAlbumAssets(
+            apiKey: apiKey,
+            albumId: album.id,
+            cursor: cursor,
+          );
+          collected.addAll(page.assets);
+          cursor = page.nextCursor;
+        } while (cursor != null);
+
+        assets = collected;
+        owners = album.owners;
+        viewingAccountIdFor = (_) => album.viewingAccountId;
+        fetchStackFor = (asset) => _client.stack(
+          apiKey: _apiKeyByAccountId[album.viewingAccountId]!,
+          stackId: asset.stackId!,
+        );
+
+      case TimelineQuerySource(query: final query):
+        final knownAccounts = await accounts.accounts();
+        final accountById = {
+          for (final account in knownAccounts) account.id: account,
+        };
+
+        final apiKeyByAccountId = <String, String>{};
+        for (final accountId in query.accountIds) {
+          final apiKey = await accounts.apiKeyFor(accountId);
+          if (apiKey != null) apiKeyByAccountId[accountId] = apiKey;
+        }
+        _apiKeyByAccountId = apiKeyByAccountId;
+
+        final filter = query.toFilter();
+        final collected = <ImmichAsset>[];
+        final builtOwners = <AlbumOwner>[];
+        for (final MapEntry(key: accountId, value: apiKey)
+            in apiKeyByAccountId.entries) {
+          var total = 0;
+          String? cursor;
+          do {
+            final page = await _client.searchAssets(
+              apiKey: apiKey,
+              filter: filter,
+              cursor: cursor,
+            );
+            total = page.total;
+            collected.addAll(page.assets);
+            cursor = page.nextCursor;
+          } while (cursor != null);
+
+          builtOwners.add(
+            AlbumOwner(
+              id: accountId,
+              displayName: accountById[accountId]?.displayName ?? accountId,
+              assetCount: total,
+              hasAccount: true,
+            ),
+          );
+        }
+
+        assets = collected;
+        owners = builtOwners;
+        // Every Asset a given Account's search returns is that Account's
+        // own — Immich search never returns anyone else's — so the owner id
+        // already names the right key to fetch it with.
+        viewingAccountIdFor = (asset) => asset.ownerId;
+        fetchStackFor = (asset) => _client.stack(
+          apiKey: _apiKeyByAccountId[asset.ownerId]!,
+          stackId: asset.stackId!,
+        );
+    }
 
     _dwell = DwellTracker(
       duration: dwellDuration,
@@ -199,23 +291,10 @@ class ReviewSession extends _$ReviewSession {
     );
     ref.onDispose(_dwell.dispose);
 
-    final assets = <ImmichAsset>[];
-    String? cursor;
-    do {
-      final page = await _client.searchAlbumAssets(
-        apiKey: _apiKey,
-        albumId: album.id,
-        cursor: cursor,
-      );
-      assets.addAll(page.assets);
-      cursor = page.nextCursor;
-    } while (cursor != null);
-
     final reviewSet = await buildReviewSet(
       assets,
-      fetchStack: (asset) =>
-          _client.stack(apiKey: _apiKey, stackId: asset.stackId!),
-      viewingAccountId: (_) => album.viewingAccountId,
+      fetchStack: fetchStackFor,
+      viewingAccountId: viewingAccountIdFor,
     );
 
     if (!reviewSet.isEmpty) {
@@ -229,7 +308,7 @@ class ReviewSession extends _$ReviewSession {
     return ReviewSessionState(
       reviewSet: reviewSet,
       currentIndex: 0,
-      owners: album.owners,
+      owners: owners,
     );
   }
 
@@ -417,15 +496,16 @@ class ReviewSession extends _$ReviewSession {
     for (var i = 1; i <= prefetchAhead; i++) {
       final index = fromIndex + step * i;
       if (index < 0 || index >= reviewSet.length) break;
-      final assetId = reviewSet.entries[index].assetId;
+      final entry = reviewSet.entries[index];
+      final apiKey = _apiKeyByAccountId[entry.viewingAccountId]!;
       for (final size in ThumbnailSize.values) {
         fetches.add(
           cache
               .getOrFetch(
-                '$assetId.${size.name}',
+                '${entry.assetId}.${size.name}',
                 () => _client.thumbnailBytes(
-                  apiKey: _apiKey,
-                  assetId: assetId,
+                  apiKey: apiKey,
+                  assetId: entry.assetId,
                   size: size,
                 ),
               )
