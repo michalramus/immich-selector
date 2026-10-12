@@ -2,7 +2,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../core/cache/cache_providers.dart';
 import '../../core/immich/immich_client.dart';
-import '../accounts/accounts_providers.dart';
+import 'viewing_client.dart';
 
 part 'image_providers.g.dart';
 
@@ -21,14 +21,11 @@ Future<List<int>> _fetch(
   String cacheKey,
   Future<List<int>> Function(ImmichClient client, String apiKey) fetch,
 ) async {
-  final accounts = ref.watch(accountsServiceProvider);
-  final serverUrl = await accounts.serverUrl();
-  final apiKey = await accounts.apiKeyFor(viewingAccountId);
-  if (serverUrl == null || apiKey == null) {
-    throw StateError('No usable Account to fetch Asset $assetId\'s media with.');
-  }
-
-  final client = ref.watch(immichClientFactoryProvider)(Uri.parse(serverUrl));
+  final (client, apiKey) = await resolveViewingClient(
+    ref,
+    viewingAccountId,
+    assetId,
+  );
   final cache = await ref.watch(diskImageCacheProvider.future);
   return cache.getOrFetch(cacheKey, () => fetch(client, apiKey));
 }

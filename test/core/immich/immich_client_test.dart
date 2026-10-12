@@ -413,6 +413,21 @@ void main() {
     });
   });
 
+  group('videoPlaybackUrl', () {
+    test('points at the video playback endpoint under the server root', () {
+      expect(
+        client.videoPlaybackUrl('asset-1'),
+        Uri.parse('https://immich.example/api/assets/asset-1/video/playback'),
+      );
+    });
+
+    test('never touches transport - mpv streams it directly', () async {
+      client.videoPlaybackUrl('asset-1');
+
+      expect(transport.requests, isEmpty);
+    });
+  });
+
   group('failures are distinguishable', () {
     test('an unreachable server is not a rejected key', () async {
       transport.stubUnreachable('connection refused');

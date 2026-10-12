@@ -10,10 +10,13 @@ import 'package:immich_selector/core/immich/immich_client.dart';
 import 'package:immich_selector/features/accounts/accounts_providers.dart';
 import 'package:immich_selector/features/review/review_screen.dart';
 import 'package:immich_selector/features/review/review_session_controller.dart';
+import 'package:immich_selector/features/review/video_playback.dart';
+import 'package:immich_selector/features/review/video_providers.dart';
 import 'package:immich_selector/features/sources/album.dart';
 
 import '../../support/fake_keychain.dart';
 import '../../support/fake_transport.dart';
+import '../../support/fake_video_playback.dart';
 import '../../support/in_memory_image_cache.dart';
 
 /// A minimal valid 1x1 transparent PNG, so `Image.memory` decodes cleanly
@@ -110,12 +113,13 @@ void main() {
     int index, {
     Map<String, Object?>? stack,
     Map<String, Object?>? exifInfo,
+    String type = 'IMAGE',
   }) => {
     'id': 'asset-$index',
     'ownerId': 'user-michal',
     'originalFileName': 'asset-$index.jpg',
     'fileCreatedAt': DateTime(2024, 1, index + 1).toIso8601String(),
-    'type': 'IMAGE',
+    'type': type,
     'stack': ?stack,
     'exifInfo': ?exifInfo,
   };
@@ -150,7 +154,32 @@ void main() {
     );
   }
 
-  Future<ProviderContainer> buildContainer() async {
+  /// A Review Set opening with [videoCount] video Assets, optionally
+  /// followed by photos so a test can move off a video without the Review
+  /// Set ending.
+  Album stubVideoAlbum({int videoCount = 1, int photoCount = 0}) {
+    final assets = [
+      for (var i = 0; i < videoCount; i++) assetJson(i, type: 'VIDEO'),
+      for (var i = videoCount; i < videoCount + photoCount; i++) assetJson(i),
+    ];
+    stubSearch(assets);
+    for (var i = 0; i < assets.length; i++) {
+      transport.stubBytes('/assets/asset-$i/thumbnail', _onePixelPng);
+    }
+    return Album(
+      id: 'album-1',
+      name: 'Test Album',
+      assetCount: assets.length,
+      createdAt: DateTime(2024),
+      updatedAt: DateTime(2024),
+      viewingAccountId: 'user-michal',
+      owners: const [owner],
+    );
+  }
+
+  Future<ProviderContainer> buildContainer({
+    VideoPlaybackFactory? videoPlaybackFactory,
+  }) async {
     transport = FakeTransport();
     FakeKeychain.install();
     db = AppDatabase(NativeDatabase.memory());
@@ -163,6 +192,8 @@ void main() {
         diskImageCacheProvider.overrideWith(
           (ref) async => InMemoryImageCache(),
         ),
+        if (videoPlaybackFactory != null)
+          videoPlaybackFactoryProvider.overrideWithValue(videoPlaybackFactory),
       ],
     );
     // Order matters: container.dispose() must run before db.close() (so
@@ -570,5 +601,224 @@ void main() {
     );
 
     await unmount(tester);
+  });
+
+  group('video playback (#6)', () {
+    // Populated by the FakeVideoPlayback factory each test's container
+    // overrides with — one entry per Asset the Reviewer has landed on,
+    // since a real media_kit Player cannot exist under flutter test
+    // (ADR-0007) and so cannot be inspected any other way.
+    late List<FakeVideoPlayback> createdVideos;
+
+    Future<ProviderContainer> buildContainerWithVideo() async {
+      createdVideos = [];
+      return buildContainer(
+        videoPlaybackFactory: () {
+          final fake = FakeVideoPlayback();
+          createdVideos.add(fake);
+          return fake;
+        },
+      );
+    }
+
+    testWidgets('space marks a video Keep without ever touching playback', (
+      tester,
+    ) async {
+      final container = await buildContainerWithVideo();
+      final album = stubVideoAlbum();
+      await pumpReviewScreen(tester, container, album);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('keep-badge')), findsOne);
+      expect(createdVideos.single.playOrPauseCalls, 0);
+
+      await unmount(tester);
+    });
+
+    testWidgets('opens with the video playback URL and the API key header', (
+      tester,
+    ) async {
+      final container = await buildContainerWithVideo();
+      final album = stubVideoAlbum();
+      await pumpReviewScreen(tester, container, album);
+
+      final video = createdVideos.single;
+      expect(
+        video.openedUrl,
+        Uri.parse('https://immich.example/api/assets/asset-0/video/playback'),
+      );
+      expect(video.openedHeaders, containsPair('x-api-key', 'secret'));
+
+      await unmount(tester);
+    });
+
+    testWidgets('K pauses and resumes', (tester) async {
+      final container = await buildContainerWithVideo();
+      final album = stubVideoAlbum();
+      await pumpReviewScreen(tester, container, album);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+      await tester.pumpAndSettle();
+
+      expect(createdVideos.single.playOrPauseCalls, 1);
+
+      await unmount(tester);
+    });
+
+    testWidgets('M mutes and unmutes; the button mirrors it', (tester) async {
+      final container = await buildContainerWithVideo();
+      final album = stubVideoAlbum();
+      await pumpReviewScreen(tester, container, album);
+      final video = createdVideos.single;
+      expect(video.muted, isTrue, reason: 'every video lands muted (#6)');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
+      await tester.pumpAndSettle();
+      expect(video.muted, isFalse);
+      expect(
+        tester
+            .widget<IconButton>(find.byKey(const Key('video-mute-button')))
+            .icon,
+        isA<Icon>().having((icon) => icon.icon, 'icon', Icons.volume_up),
+      );
+
+      await tester.tap(find.byKey(const Key('video-mute-button')));
+      await tester.pumpAndSettle();
+      expect(video.muted, isTrue);
+
+      await unmount(tester);
+    });
+
+    testWidgets('L scrubs forward and J scrubs backward, clamped at zero', (
+      tester,
+    ) async {
+      final container = await buildContainerWithVideo();
+      final album = stubVideoAlbum();
+      await pumpReviewScreen(tester, container, album);
+      final video = createdVideos.single;
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+      await tester.pumpAndSettle();
+      expect(video.seeks.last, const Duration(seconds: 5));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyJ);
+      await tester.pumpAndSettle();
+      expect(
+        video.seeks.last,
+        Duration.zero,
+        reason: 'J from 5s back by 5s should clamp at zero, not go negative',
+      );
+
+      await unmount(tester);
+    });
+
+    testWidgets('dragging the scrub bar seeks to the dragged position', (
+      tester,
+    ) async {
+      final container = await buildContainerWithVideo();
+      final album = stubVideoAlbum();
+      await pumpReviewScreen(tester, container, album);
+      final video = createdVideos.single;
+
+      await tester.drag(
+        find.byKey(const Key('video-scrub-bar')),
+        const Offset(50, 0),
+      );
+      await tester.pumpAndSettle();
+
+      expect(video.seeks, isNotEmpty);
+
+      await unmount(tester);
+    });
+
+    testWidgets(
+      'on-screen scrub-back/play-pause/scrub-forward buttons mirror J/K/L',
+      (tester) async {
+        final container = await buildContainerWithVideo();
+        final album = stubVideoAlbum();
+        await pumpReviewScreen(tester, container, album);
+        final video = createdVideos.single;
+
+        await tester.tap(find.byKey(const Key('video-scrub-forward-button')));
+        await tester.pumpAndSettle();
+        expect(video.seeks.last, const Duration(seconds: 5));
+
+        await tester.tap(find.byKey(const Key('video-scrub-back-button')));
+        await tester.pumpAndSettle();
+        expect(video.seeks.last, Duration.zero);
+
+        await tester.tap(find.byKey(const Key('video-play-pause-button')));
+        await tester.pumpAndSettle();
+        expect(video.playOrPauseCalls, 1);
+
+        await unmount(tester);
+      },
+    );
+
+    testWidgets('a video Asset shows a video badge in the filmstrip', (
+      tester,
+    ) async {
+      final container = await buildContainerWithVideo();
+      final album = stubVideoAlbum(photoCount: 2);
+      await pumpReviewScreen(tester, container, album);
+
+      expect(find.byKey(const Key('video-badge')), findsOne);
+
+      await unmount(tester);
+    });
+
+    testWidgets(
+      'switching to a different video mid-drag resets the scrub bar display',
+      (tester) async {
+        final container = await buildContainerWithVideo();
+        final album = stubVideoAlbum(videoCount: 2);
+        await pumpReviewScreen(tester, container, album);
+
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byKey(const Key('video-scrub-bar'))),
+        );
+        await gesture.moveBy(const Offset(80, 0));
+        await tester.pump();
+
+        expect(
+          find.text('00:00'),
+          findsNothing,
+          reason: 'dragging should have moved the displayed elapsed time off zero',
+        );
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text('00:00'),
+          findsOne,
+          reason:
+              "switching videos mid-drag should show the new video's own "
+              'position, not the drag left over from the old one',
+        );
+
+        await gesture.up();
+        await tester.pumpAndSettle();
+
+        await unmount(tester);
+      },
+    );
+
+    testWidgets('moving off a video stops its playback', (tester) async {
+      final container = await buildContainerWithVideo();
+      final album = stubVideoAlbum(photoCount: 1);
+      await pumpReviewScreen(tester, container, album);
+      final video = createdVideos.single;
+      expect(video.disposed, isFalse);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+
+      expect(video.disposed, isTrue);
+
+      await unmount(tester);
+    });
   });
 }

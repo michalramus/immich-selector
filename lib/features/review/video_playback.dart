@@ -1,0 +1,71 @@
+import 'package:flutter/widgets.dart';
+
+/// What the Review screen needs from a video player, standing between it and
+/// media_kit the way [HttpTransport] stands between [ImmichClient] and the
+/// network (see `core/immich/transport.dart`).
+///
+/// Unlike the HTTP seam, this one exists purely for testability: media_kit's
+/// `Player` talks to libmpv over FFI rather than a Flutter method channel, so
+/// `flutter_test`'s binary-messenger mocking — the trick that lets
+/// `ApiKeyStore` stay unabstracted in tests — cannot reach it, and
+/// constructing a real `Player` throws outright outside a built app bundle
+/// (see ADR-0007).
+abstract class VideoPlayback {
+  /// How far into the clip playback currently is.
+  Duration get position;
+
+  /// Live updates of [position], for a scrub bar to follow without polling.
+  Stream<Duration> get positionStream;
+
+  /// The clip's total length — [Duration.zero] until the media has loaded
+  /// enough to know it.
+  Duration get duration;
+
+  /// Live updates of [duration] — fires once the length becomes known.
+  Stream<Duration> get durationStream;
+
+  /// Whether playback is currently running — the on-screen play/pause
+  /// button's icon follows this, same as `K`'s own effect.
+  bool get playing;
+
+  /// Live updates of [playing].
+  Stream<bool> get playingStream;
+
+  /// Whether audio is currently silenced. Every [VideoPlaybackFactory] call
+  /// starts a fresh player muted (#6) — this exists so the Reviewer can lift
+  /// that for the clip actually on screen, not to change the muted-by-default
+  /// landing behaviour itself.
+  bool get muted;
+
+  /// Live updates of [muted].
+  Stream<bool> get mutedStream;
+
+  /// Opens [url] for muted, looping, autoplaying playback (#6), carrying
+  /// [headers] — Immich's `x-api-key` has no query-parameter form.
+  Future<void> open(Uri url, Map<String, String> headers);
+
+  /// `K`: pauses if playing, resumes if paused.
+  Future<void> playOrPause();
+
+  /// `M`: unmutes if muted, mutes if not.
+  Future<void> toggleMute();
+
+  /// `J`/`L`/the scrub bar: jumps to [position], clamped by the caller to
+  /// `[Duration.zero, duration]`.
+  Future<void> seek(Duration position);
+
+  /// The widget that actually shows the picture — real decoded frames in
+  /// production, nothing a fake needs to render for a test to drive the
+  /// keymap or assert on the commands above.
+  Widget buildOutput();
+
+  /// Releases the underlying player. Idempotent: safe to call on something
+  /// already disposed, since [VideoPlaybackFactory] callers do this both on
+  /// moving off a video and on the widget's own disposal.
+  Future<void> dispose();
+}
+
+/// Builds a fresh [VideoPlayback] — one per Asset landed on, never reused
+/// across Assets. Lets tests substitute a fake with no native player behind
+/// it at all.
+typedef VideoPlaybackFactory = VideoPlayback Function();

@@ -10,10 +10,13 @@ import 'package:immich_selector/core/immich/immich_client.dart';
 import 'package:immich_selector/features/accounts/accounts_providers.dart';
 import 'package:immich_selector/features/review/review_screen.dart';
 import 'package:immich_selector/features/review/review_session_controller.dart';
+import 'package:immich_selector/features/review/video_playback.dart';
+import 'package:immich_selector/features/review/video_providers.dart';
 import 'package:immich_selector/features/sources/album.dart';
 
 import '../../support/fake_keychain.dart';
 import '../../support/fake_transport.dart';
+import '../../support/fake_video_playback.dart';
 import '../../support/in_memory_image_cache.dart';
 
 /// A minimal valid 1x1 transparent PNG — see review_screen_test.dart's own
@@ -106,18 +109,22 @@ void main() {
     hasAccount: true,
   );
 
-  Map<String, Object?> assetJson(int index) => {
+  Map<String, Object?> assetJson(int index, {String type = 'IMAGE'}) => {
     'id': 'asset-$index',
     'ownerId': 'user-michal',
     'originalFileName': 'asset-$index.jpg',
     'fileCreatedAt': DateTime(2024, 1, index + 1).toIso8601String(),
-    'type': 'IMAGE',
+    'type': type,
   };
 
-  Album stubAlbum(int count, {String albumId = 'album-1'}) {
+  Album stubAlbum(
+    int count, {
+    String albumId = 'album-1',
+    List<Map<String, Object?>>? items,
+  }) {
     transport.stubJson('/search/metadata', {
       'assets': {
-        'items': List.generate(count, assetJson),
+        'items': items ?? List.generate(count, assetJson),
         'count': count,
         'total': count,
         'nextCursor': null,
@@ -138,7 +145,9 @@ void main() {
     );
   }
 
-  Future<ProviderContainer> buildContainer() async {
+  Future<ProviderContainer> buildContainer({
+    VideoPlaybackFactory? videoPlaybackFactory,
+  }) async {
     transport = FakeTransport();
     FakeKeychain.install();
     db = AppDatabase(NativeDatabase.memory());
@@ -151,6 +160,8 @@ void main() {
         diskImageCacheProvider.overrideWith(
           (ref) async => InMemoryImageCache(),
         ),
+        if (videoPlaybackFactory != null)
+          videoPlaybackFactoryProvider.overrideWithValue(videoPlaybackFactory),
       ],
     );
     // Order matters: container.dispose() must run before db.close() — see
@@ -534,4 +545,29 @@ void main() {
       await unmount(tester);
     },
   );
+
+  testWidgets('a video Asset shows a video badge in the grid too (#6)', (
+    tester,
+  ) async {
+    // The viewer mounts first (toggling to the grid is the next thing this
+    // test does), and asset-0 is a video — it would try to build a real
+    // media_kit Player, which flutter test cannot (ADR-0007), without this.
+    final container = await buildContainer(
+      videoPlaybackFactory: FakeVideoPlayback.new,
+    );
+    final album = stubAlbum(
+      3,
+      items: [
+        assetJson(0, type: 'VIDEO'),
+        assetJson(1),
+        assetJson(2),
+      ],
+    );
+    await pumpReviewScreen(tester, container, album);
+    await pressKey(tester, LogicalKeyboardKey.keyG);
+
+    expect(find.byKey(const Key('video-badge')), findsOne);
+
+    await unmount(tester);
+  });
 }

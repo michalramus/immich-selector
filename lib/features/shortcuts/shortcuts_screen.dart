@@ -58,6 +58,19 @@ const shortcutGroups = [
     ShortcutEntry('0', 'Reset zoom to fit the window'),
     ShortcutEntry('1', 'Zoom to a fixed closer-look level'),
   ]),
+  ShortcutGroup('Video', [
+    ShortcutEntry('K', 'Pause / resume playback'),
+    ShortcutEntry('J / L', 'Scrub backwards / forwards'),
+    ShortcutEntry('M', 'Mute / unmute'),
+    ShortcutEntry(
+      'Drag the scrub bar',
+      'Seek to any point, shown with elapsed and total time',
+    ),
+    ShortcutEntry(
+      'On-screen transport buttons',
+      'Mouse equivalents of K/J/L/M, below the scrub bar',
+    ),
+  ]),
 ];
 
 /// A static reference for every Review screen shortcut — nothing here reads

@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/date_format.dart';
+import '../../core/immich/immich_asset.dart';
 import '../sources/album.dart';
 import 'grid_geometry.dart';
 import 'image_providers.dart';
@@ -10,6 +13,8 @@ import 'marks_providers.dart';
 import 'marks_service.dart';
 import 'review_session_controller.dart';
 import 'review_set.dart';
+import 'video_playback.dart';
+import 'video_providers.dart';
 
 /// The transform that scales a child by [scale] about the centre of
 /// [viewport], rather than about the matrix origin (its top-left corner).
@@ -103,8 +108,9 @@ Future<void> showSelectionContextMenu(
 /// `→`/`←`, Keep marking with Dwell-earned Reviewed, live counts, undo,
 /// zoom, and — shared across both views — a selection with bulk actions.
 ///
-/// No video playback controls — #6. A video entry just shows its preview
-/// image like anything else.
+/// A video entry autoplays muted and looping in the viewer, with `K`
+/// pause/resume, `J`/`L` scrub and a draggable scrub bar (#6) — `space`
+/// still means Keep, never play/pause, exactly as it does for a photo.
 class ReviewScreen extends ConsumerWidget {
   const ReviewScreen({required this.album, super.key});
 
@@ -265,6 +271,37 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
   /// than the preview rendition offers).
   bool get _wantsOriginal => _zoomScale > 1.0;
 
+  /// The current video Asset's player — null for a photo, or before one has
+  /// been built for whatever video Asset just became current.
+  VideoPlayback? _video;
+
+  /// Which Asset [_video] was built for, so a rebuild triggered by something
+  /// unrelated (a new mark, a selection change) doesn't tear down and rebuild
+  /// the player it already has.
+  String? _videoAssetId;
+
+  /// Whether [VideoPlayback.open] has been called yet for [_videoAssetId] —
+  /// [videoSourceProvider] resolves asynchronously, so `build` can run once
+  /// before the URL is known and again once it is; this guards against
+  /// calling `open` a second time on that later rebuild.
+  bool _videoOpened = false;
+
+  /// [_video]'s position, kept in sync by [_positionSubscription] and
+  /// updated optimistically by [_scrub] itself.
+  ///
+  /// media_kit only reports a real seek's new position asynchronously, on
+  /// its own timer — reading [VideoPlayback.position] fresh on every `J`/`L`
+  /// press would have two rapid presses both read the same stale value and
+  /// both seek to the same target instead of accumulating. Tracking the
+  /// intended position locally, and correcting it from the stream as real
+  /// updates arrive, makes rapid scrubbing additive regardless of that
+  /// latency.
+  Duration _lastKnownPosition = Duration.zero;
+
+  StreamSubscription<Duration>? _positionSubscription;
+
+  static const _scrubStep = Duration(seconds: 5);
+
   @override
   void didUpdateWidget(_ReviewBody oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -280,7 +317,64 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
   @override
   void dispose() {
     _transform.dispose();
+    _teardownVideo();
     super.dispose();
+  }
+
+  /// Builds a player for [entry] if it is a video Asset this hasn't already
+  /// built one for; tears the previous one down first — stopping its
+  /// playback (#6) — whether that's because the Reviewer moved off a video
+  /// entirely or straight on to a different one.
+  void _syncVideo(ReviewEntry entry) {
+    if (entry.mediaType != AssetType.video) {
+      _teardownVideo();
+      return;
+    }
+    if (_videoAssetId == entry.assetId) return;
+    _teardownVideo();
+    _videoAssetId = entry.assetId;
+    final video = ref.read(videoPlaybackFactoryProvider)();
+    _video = video;
+    _lastKnownPosition = video.position;
+    _positionSubscription = video.positionStream.listen(
+      (position) => _lastKnownPosition = position,
+    );
+  }
+
+  void _teardownVideo() {
+    final video = _video;
+    unawaited(_positionSubscription?.cancel());
+    _positionSubscription = null;
+    _video = null;
+    _videoAssetId = null;
+    _videoOpened = false;
+    _lastKnownPosition = Duration.zero;
+    if (video != null) unawaited(video.dispose());
+  }
+
+  /// `K`: a no-op on a photo, since [_video] is only ever non-null while a
+  /// video Asset is current.
+  void _togglePlayPause() => unawaited(_video?.playOrPause());
+
+  /// `M`: a no-op on a photo, same as [_togglePlayPause].
+  void _toggleMute() => unawaited(_video?.toggleMute());
+
+  /// `J`/`L`: scrubs by [_scrubStep] from [_lastKnownPosition] — not from
+  /// [VideoPlayback.position] fresh, so two rapid presses accumulate instead
+  /// of racing the player's own update latency (see the field doc) —
+  /// clamped to the clip's own bounds so a held key can't seek past either
+  /// end.
+  void _scrub(Duration delta) {
+    final video = _video;
+    if (video == null) return;
+    final target = _lastKnownPosition + delta;
+    final clamped = target < Duration.zero
+        ? Duration.zero
+        : (video.duration > Duration.zero && target > video.duration
+              ? video.duration
+              : target);
+    _lastKnownPosition = clamped;
+    unawaited(video.seek(clamped));
   }
 
   void _zoomFit() => _setZoom(1.0);
@@ -308,18 +402,25 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
     final marks = ref.watch(marksProvider).value ?? const {};
     final notifier = ref.read(reviewSessionProvider(album).notifier);
 
-    // Zoom is the only binding still local to the viewer — movement,
-    // selection and bulk marking are shared with the grid and live on
-    // _ReviewShell. CallbackShortcuts dispatches by walking UP from the
-    // focused node's ancestors, so the autofocus Focus has to be the
-    // innermost thing here: _ReviewShell's shared CallbackShortcuts and this
-    // one both need to be true ancestors of it, not the other way round.
+    _syncVideo(entry);
+
+    // Zoom and video transport (K/J/L/M) are the only bindings still local to
+    // the viewer — movement, selection and bulk marking (`space` included)
+    // are shared with the grid and live on _ReviewShell, and never touch
+    // playback. CallbackShortcuts dispatches by walking UP from the focused
+    // node's ancestors, so the autofocus Focus has to be the innermost thing
+    // here: _ReviewShell's shared CallbackShortcuts and this one both need
+    // to be true ancestors of it, not the other way round.
     return CallbackShortcuts(
       bindings: {
         LogicalKeySet(LogicalKeyboardKey.equal): _zoomIn,
         LogicalKeySet(LogicalKeyboardKey.minus): _zoomOut,
         LogicalKeySet(LogicalKeyboardKey.digit0): _zoomFit,
         LogicalKeySet(LogicalKeyboardKey.digit1): _zoomActual,
+        LogicalKeySet(LogicalKeyboardKey.keyK): _togglePlayPause,
+        LogicalKeySet(LogicalKeyboardKey.keyJ): () => _scrub(-_scrubStep),
+        LogicalKeySet(LogicalKeyboardKey.keyL): () => _scrub(_scrubStep),
+        LogicalKeySet(LogicalKeyboardKey.keyM): _toggleMute,
       },
       child: Focus(
         autofocus: true,
@@ -352,6 +453,10 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
   }
 
   Widget _buildViewer(Album album, ReviewEntry entry, MarkState? mark) {
+    if (entry.mediaType == AssetType.video) {
+      return _buildVideoViewer(album, entry, mark);
+    }
+
     final previewAsync = ref.watch(
       previewProvider(album.viewingAccountId, entry.assetId),
     );
@@ -395,21 +500,251 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
               child: Image.memory(_asBytes(displayBytes), fit: BoxFit.contain),
             ),
           ),
-          if (mark?.kept ?? false)
-            const Positioned(
-              right: 16,
-              top: 16,
-              child: Icon(
-                Icons.check_circle,
-                color: Colors.greenAccent,
-                size: 32,
-                key: Key('keep-badge'),
-              ),
-            ),
+          if (mark?.kept ?? false) _keepBadge,
         ],
       ),
     );
   }
+
+  /// [_syncVideo] already built [_video] for a video [entry] before this
+  /// ever runs — see the call at the top of `build`.
+  Widget _buildVideoViewer(Album album, ReviewEntry entry, MarkState? mark) {
+    final video = _video!;
+
+    if (!_videoOpened) {
+      final sourceAsync = ref.watch(
+        videoSourceProvider(album.viewingAccountId, entry.assetId),
+      );
+      switch (sourceAsync) {
+        case AsyncError():
+          return const ColoredBox(
+            color: Colors.black,
+            child: Center(
+              child: Icon(
+                Icons.broken_image_outlined,
+                color: Colors.white54,
+                size: 48,
+              ),
+            ),
+          );
+        case AsyncData(:final value):
+          _videoOpened = true;
+          unawaited(video.open(value.url, value.headers));
+        case AsyncLoading():
+          // Resolving the Account/API key the playback URL needs (#6) — no
+          // different from the photo path's own spinner while its preview
+          // is in flight, below.
+          return const ColoredBox(
+            color: Colors.black,
+            child: Center(child: CircularProgressIndicator()),
+          );
+      }
+    }
+
+    return ColoredBox(
+      color: Colors.black,
+      child: Column(
+        children: [
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                video.buildOutput(),
+                if (mark?.kept ?? false) _keepBadge,
+              ],
+            ),
+          ),
+          _VideoControls(
+            video: video,
+            onToggleMute: _toggleMute,
+            onScrubBackward: () => _scrub(-_scrubStep),
+            onTogglePlayPause: _togglePlayPause,
+            onScrubForward: () => _scrub(_scrubStep),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Shown over a Kept entry in the viewer, whether it is a photo or a video.
+const _keepBadge = Positioned(
+  right: 16,
+  top: 16,
+  child: Icon(
+    Icons.check_circle,
+    color: Colors.greenAccent,
+    size: 32,
+    key: Key('keep-badge'),
+  ),
+);
+
+/// Shown on a video Asset's filmstrip/grid thumbnail — the only hint a bare
+/// still frame gives that `K`/`J`/`L` apply to it at all.
+const _videoBadge = Positioned(
+  right: 4,
+  top: 4,
+  child: Icon(
+    Icons.play_circle_fill,
+    size: 16,
+    color: Colors.white,
+    key: Key('video-badge'),
+  ),
+);
+
+/// The mouse-driven alternative to `J`/`K`/`L`/`M` (#6): transport buttons
+/// for muting, scrubbing and play/pause, and a draggable scrub bar showing
+/// elapsed and total time.
+class _VideoControls extends StatefulWidget {
+  const _VideoControls({
+    required this.video,
+    required this.onToggleMute,
+    required this.onScrubBackward,
+    required this.onTogglePlayPause,
+    required this.onScrubForward,
+  });
+
+  final VideoPlayback video;
+  final VoidCallback onToggleMute;
+  final VoidCallback onScrubBackward;
+  final VoidCallback onTogglePlayPause;
+  final VoidCallback onScrubForward;
+
+  @override
+  State<_VideoControls> createState() => _VideoControlsState();
+}
+
+class _VideoControlsState extends State<_VideoControls> {
+  /// Set only while a drag is in progress, so the position stream's own
+  /// updates — which keep arriving mid-drag — don't fight the thumb back to
+  /// wherever playback actually is until the drag commits.
+  Duration? _dragPosition;
+
+  @override
+  void didUpdateWidget(_VideoControls oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A different VideoPlayback instance means the Reviewer moved on to a
+    // different video Asset — belt-and-suspenders against a drag tracked
+    // against the old one surviving onto the new one's display, should a
+    // future change ever make this widget's shape stay the same across a
+    // switch (today it doesn't: the loading spinner above briefly swaps the
+    // whole subtree on every switch, which already discards this State).
+    if (oldWidget.video != widget.video) {
+      _dragPosition = null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<Duration>(
+    stream: widget.video.positionStream,
+    initialData: widget.video.position,
+    builder: (context, positionSnapshot) => StreamBuilder<Duration>(
+      stream: widget.video.durationStream,
+      initialData: widget.video.duration,
+      builder: (context, durationSnapshot) {
+        final duration = durationSnapshot.data ?? Duration.zero;
+        final position = _dragPosition ?? positionSnapshot.data ?? Duration.zero;
+        final maxMs = duration.inMilliseconds.toDouble();
+        final hasDuration = maxMs > 0;
+        final valueMs = position.inMilliseconds.toDouble().clamp(
+          0.0,
+          hasDuration ? maxMs : 0.0,
+        );
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                StreamBuilder<bool>(
+                  stream: widget.video.mutedStream,
+                  initialData: widget.video.muted,
+                  builder: (context, mutedSnapshot) => IconButton(
+                    key: const Key('video-mute-button'),
+                    icon: Icon(
+                      (mutedSnapshot.data ?? true)
+                          ? Icons.volume_off
+                          : Icons.volume_up,
+                    ),
+                    tooltip: 'Mute / unmute (M)',
+                    onPressed: widget.onToggleMute,
+                  ),
+                ),
+                IconButton(
+                  key: const Key('video-scrub-back-button'),
+                  icon: const Icon(Icons.replay_5),
+                  tooltip: 'Scrub backward (J)',
+                  onPressed: widget.onScrubBackward,
+                ),
+                StreamBuilder<bool>(
+                  stream: widget.video.playingStream,
+                  initialData: widget.video.playing,
+                  builder: (context, playingSnapshot) => IconButton(
+                    key: const Key('video-play-pause-button'),
+                    icon: Icon(
+                      (playingSnapshot.data ?? false)
+                          ? Icons.pause
+                          : Icons.play_arrow,
+                    ),
+                    tooltip: 'Play / pause (K)',
+                    onPressed: widget.onTogglePlayPause,
+                  ),
+                ),
+                IconButton(
+                  key: const Key('video-scrub-forward-button'),
+                  icon: const Icon(Icons.forward_5),
+                  tooltip: 'Scrub forward (L)',
+                  onPressed: widget.onScrubForward,
+                ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Row(
+                children: [
+                  Text(_formatVideoDuration(position)),
+                  Expanded(
+                    child: Slider(
+                      key: const Key('video-scrub-bar'),
+                      value: valueMs,
+                      max: hasDuration ? maxMs : 1.0,
+                      onChanged: !hasDuration
+                          ? null
+                          : (value) => setState(
+                              () => _dragPosition = Duration(
+                                milliseconds: value.round(),
+                              ),
+                            ),
+                      onChangeEnd: !hasDuration
+                          ? null
+                          : (value) {
+                              unawaited(
+                                widget.video.seek(
+                                  Duration(milliseconds: value.round()),
+                                ),
+                              );
+                              setState(() => _dragPosition = null);
+                            },
+                    ),
+                  ),
+                  Text(_formatVideoDuration(duration)),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    ),
+  );
+}
+
+/// `3:07`, or `1:03:07` past an hour.
+String _formatVideoDuration(Duration duration) {
+  final hours = duration.inHours;
+  final minutes = duration.inMinutes.remainder(60).toString().padLeft(2, '0');
+  final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
+  return hours > 0 ? '$hours:$minutes:$seconds' : '$minutes:$seconds';
 }
 
 /// Converts the cache's plain `List<int>` to the typed bytes `Image.memory`
@@ -683,6 +1018,7 @@ class _FilmstripState extends ConsumerState<_Filmstrip> {
                       key: Key('stacked-badge'),
                     ),
                   ),
+                if (entry.mediaType == AssetType.video) _videoBadge,
               ],
             ),
           ),
@@ -1009,6 +1345,7 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
                 key: Key('stacked-badge'),
               ),
             ),
+          if (entry.mediaType == AssetType.video) _videoBadge,
         ],
       ),
     );

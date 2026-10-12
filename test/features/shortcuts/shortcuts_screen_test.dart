@@ -7,7 +7,7 @@ void main() {
     // ListView only builds what's near the viewport; tall enough (at a 1:1
     // pixel ratio, so physical and logical height match) that every group
     // and entry below is actually in the tree, not just scrolled past.
-    tester.view.physicalSize = const Size(800, 4000);
+    tester.view.physicalSize = const Size(800, 5000);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);

@@ -31,8 +31,8 @@ class ImmichSelectorApp extends StatelessWidget {
   );
 }
 
-/// Switches between Accounts (settings), the Album browser and the
-/// keyboard-shortcuts reference.
+/// Switches between Settings (Accounts, cache and playback), the Album
+/// browser and the keyboard-shortcuts reference.
 ///
 /// No router: the app has only a few top-level destinations, so a plain
 /// index-switched body is simpler than wiring one up for its own sake.
@@ -48,8 +48,8 @@ class _HomeShellState extends State<_HomeShell> {
 
   static const _destinations = [
     NavigationRailDestination(
-      icon: Icon(Icons.manage_accounts_outlined),
-      label: Text('Accounts'),
+      icon: Icon(Icons.settings_outlined),
+      label: Text('Settings'),
     ),
     NavigationRailDestination(
       icon: Icon(Icons.photo_album_outlined),

@@ -196,6 +196,15 @@ class ImmichClient {
     return response.bytes;
   }
 
+  /// The URL to open directly in a video player for [assetId]'s playback.
+  ///
+  /// Unlike [thumbnailBytes]/[originalBytes], this is never fetched through
+  /// [transport]: media_kit's mpv backend makes its own HTTP range requests
+  /// against it, so the Reviewer can seek a large original without this app
+  /// buffering the whole file first (#6).
+  Uri videoPlaybackUrl(String assetId) =>
+      baseUrl.replace(path: '${baseUrl.path}/assets/$assetId/video/playback');
+
   /// Parses a reply, reporting a reply of the wrong shape as a failure.
   ///
   /// A reverse proxy or a non-Immich host can answer 200 with perfectly valid

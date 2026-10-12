@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/cache/cache_providers.dart';
 import '../../core/immich/server_version.dart';
+import '../review/video_providers.dart';
 import 'account.dart';
 import 'account_failure.dart';
 import 'accounts_providers.dart';
@@ -31,6 +32,10 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
   String? _cacheError;
   bool _busy = false;
 
+  /// Whether a freshly-landed video starts muted (#6) — the default this
+  /// screen's own switch lets the Reviewer override.
+  bool _videoMutedByDefault = defaultVideoMuted;
+
   @override
   void initState() {
     super.initState();
@@ -39,6 +44,9 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
     });
     ref.read(cacheBudgetBytesProvider.future).then((bytes) {
       if (mounted) _cacheController.text = _formatGb(bytes ?? defaultCacheBudgetBytes);
+    });
+    ref.read(videoMutedSettingProvider.future).then((muted) {
+      if (mounted) setState(() => _videoMutedByDefault = muted ?? defaultVideoMuted);
     });
   }
 
@@ -118,6 +126,14 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// No validation needed, unlike [_saveCacheBudget] — a switch can't be
+  /// malformed, so this saves immediately rather than waiting on a button.
+  Future<void> _setVideoMutedByDefault(bool muted) async {
+    setState(() => _videoMutedByDefault = muted);
+    await ref.read(appDatabaseProvider).setDefaultMuted(muted);
+    ref.invalidate(videoMutedSettingProvider);
   }
 
   Future<void> _rename(Account account) async {
@@ -283,6 +299,18 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
               ),
               if (_cacheError case final error?)
                 _error(error, key: const Key('cache-error')),
+              const SizedBox(height: 32),
+              _section('Playback'),
+              SwitchListTile(
+                key: const Key('default-muted-switch'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Videos start muted'),
+                subtitle: const Text(
+                  'Turn off to have videos play with sound by default',
+                ),
+                value: _videoMutedByDefault,
+                onChanged: _setVideoMutedByDefault,
+              ),
             ],
           ),
         ),

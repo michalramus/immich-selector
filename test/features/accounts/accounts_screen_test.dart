@@ -247,4 +247,34 @@ void main() {
     expect(find.byKey(const Key('cache-error')), findsOne);
     expect(await db.cacheBudgetBytes(), isNull);
   });
+
+  // The Playback section sits even further below the fold than Cache.
+  Future<void> scrollPlaybackSectionIntoView(WidgetTester tester) async {
+    await tester.drag(find.byType(ListView), const Offset(0, -800));
+    await tester.pumpAndSettle();
+  }
+
+  screenTest('defaults to muted when no preference is set (#6)', (
+    tester,
+  ) async {
+    await scrollPlaybackSectionIntoView(tester);
+
+    final switchTile = tester.widget<SwitchListTile>(
+      find.byKey(const Key('default-muted-switch')),
+    );
+    expect(switchTile.value, isTrue);
+  });
+
+  screenTest('turning off "videos start muted" is persisted', (tester) async {
+    await scrollPlaybackSectionIntoView(tester);
+
+    await tester.tap(find.byKey(const Key('default-muted-switch')));
+    await tester.pumpAndSettle();
+
+    expect(await db.defaultMuted(), isFalse);
+    final switchTile = tester.widget<SwitchListTile>(
+      find.byKey(const Key('default-muted-switch')),
+    );
+    expect(switchTile.value, isFalse);
+  });
 }
