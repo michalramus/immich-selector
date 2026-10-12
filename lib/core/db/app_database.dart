@@ -15,6 +15,10 @@ class Settings extends Table {
   /// built-in default.
   IntColumn get cacheBudgetBytes => integer().nullable()();
 
+  /// Whether a video lands muted (#6) or with sound, or null to use the
+  /// built-in default (muted).
+  BoolColumn get defaultMuted => boolean().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -60,7 +64,7 @@ class AppDatabase extends _$AppDatabase {
     : super(executor ?? driftDatabase(name: 'immich_selector'));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -70,6 +74,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 3) {
         await m.createTable(marks);
+      }
+      if (from < 4) {
+        await m.addColumn(settings, settings.defaultMuted);
       }
     },
   );
@@ -94,6 +101,16 @@ class AppDatabase extends _$AppDatabase {
   Future<void> setCacheBudgetBytes(int? bytes) =>
       into(settings).insertOnConflictUpdate(
         SettingsCompanion(id: const Value(0), cacheBudgetBytes: Value(bytes)),
+      );
+
+  Future<bool?> defaultMuted() async {
+    final row = await select(settings).getSingleOrNull();
+    return row?.defaultMuted;
+  }
+
+  Future<void> setDefaultMuted(bool? muted) =>
+      into(settings).insertOnConflictUpdate(
+        SettingsCompanion(id: const Value(0), defaultMuted: Value(muted)),
       );
 
   Future<List<AccountRow>> allAccounts() => (select(

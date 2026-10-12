@@ -82,8 +82,27 @@ void main() {
     expect(await db.cacheBudgetBytes(), 1024);
   });
 
+  test('has no default-mute preference until one is set', () async {
+    expect(await db.defaultMuted(), isNull);
+  });
+
+  test('stores and replaces the default-mute preference', () async {
+    await db.setDefaultMuted(true);
+    expect(await db.defaultMuted(), isTrue);
+
+    await db.setDefaultMuted(false);
+    expect(await db.defaultMuted(), isFalse);
+  });
+
+  test('setting the default-mute preference does not clear the cache budget', () async {
+    await db.setCacheBudgetBytes(1024);
+    await db.setDefaultMuted(false);
+
+    expect(await db.cacheBudgetBytes(), 1024);
+  });
+
   test('opens at the current schema version', () {
-    expect(db.schemaVersion, 3);
+    expect(db.schemaVersion, 4);
   });
 
   group('marks', () {
