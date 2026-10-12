@@ -6,6 +6,7 @@ import 'package:immich_selector/features/accounts/accounts_service.dart';
 import 'package:immich_selector/features/accounts/api_key_store.dart';
 import 'package:immich_selector/features/sources/album.dart';
 import 'package:immich_selector/features/sources/sources_service.dart';
+import 'package:immich_selector/features/sources/timeline_query.dart';
 
 import '../../support/fake_keychain.dart';
 import '../../support/fake_transport.dart';
@@ -262,6 +263,93 @@ void main() {
       expect(album.owners.map((o) => o.id), ['user-michal', 'user-partner']);
     },
   );
+
+  Map<String, Object?> searchTotalJson(int total) => {
+    'assets': {
+      'items': <Object?>[],
+      'count': 0,
+      'total': total,
+      'nextCursor': null,
+    },
+    'albums': {'items': <Object?>[], 'count': 0, 'total': 0},
+  };
+
+  group('previewTimelineQuery', () {
+    test('no included Accounts means no requests and an empty map', () async {
+      final result = await service.previewTimelineQuery(
+        const TimelineQuery(accountIds: []),
+      );
+
+      expect(result, isEmpty);
+      expect(
+        transport.requests.where((r) => r.path == '/search/metadata'),
+        isEmpty,
+      );
+    });
+
+    test(
+      'a single included Account gets one first-page search, no cursor',
+      () async {
+        await addMichal();
+        transport.stubJson('/search/metadata', searchTotalJson(42));
+
+        final query = TimelineQuery.year(2020, accountIds: const [
+          'user-michal',
+        ]);
+        final result = await service.previewTimelineQuery(query);
+
+        expect(result, {'user-michal': 42});
+        final request = transport.requests.singleWhere(
+          (r) => r.path == '/search/metadata',
+        );
+        expect(request.jsonBody, {'filter': query.toFilter().toFilterJson()});
+      },
+    );
+
+    test(
+      'two included Accounts each get their own search with their own key',
+      () async {
+        await addMichal();
+        await addPartner();
+        transport.stubJsonSequence('/search/metadata', [
+          searchTotalJson(10),
+          searchTotalJson(20),
+        ]);
+
+        final result = await service.previewTimelineQuery(
+          TimelineQuery.year(
+            2020,
+            accountIds: const ['user-michal', 'user-partner'],
+          ),
+        );
+
+        expect(result, {'user-michal': 10, 'user-partner': 20});
+        final keys = transport.requests
+            .where((r) => r.path == '/search/metadata')
+            .map((r) => r.headers['x-api-key'])
+            .toList();
+        expect(keys, ['secret-michal', 'secret-partner']);
+      },
+    );
+
+    test('an Account with no resolvable API key is skipped', () async {
+      await addMichal();
+      transport.stubJson('/search/metadata', searchTotalJson(42));
+
+      final result = await service.previewTimelineQuery(
+        TimelineQuery.year(
+          2020,
+          accountIds: const ['user-michal', 'user-unconfigured'],
+        ),
+      );
+
+      expect(result, {'user-michal': 42});
+      expect(
+        transport.requests.where((r) => r.path == '/search/metadata'),
+        hasLength(1),
+      );
+    });
+  });
 
   test(
     'an empty contributorCounts falls back to the owner for the full count',

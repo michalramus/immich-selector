@@ -2,6 +2,7 @@ import '../../core/immich/album.dart';
 import '../accounts/account_failure.dart';
 import '../accounts/accounts_service.dart';
 import 'album.dart';
+import 'timeline_query.dart';
 
 /// Browsing the Albums the configured Accounts can see.
 ///
@@ -119,6 +120,33 @@ class SourcesService {
     }
 
     return albums;
+  }
+
+  /// The total match count [query] would find, per included Account.
+  ///
+  /// Immich's search has no Owner filter and returns only the key holder's
+  /// own Assets, so this issues one first-page search per included Account
+  /// — ignoring its items and cursor, only `total` is wanted — the same way
+  /// a Review Session itself will when it actually runs the query. Shown
+  /// before a Session starts so an unmanageable filter can be tightened.
+  Future<Map<String, int>> previewTimelineQuery(TimelineQuery query) async {
+    if (query.accountIds.isEmpty) return {};
+
+    final serverUrl = await _accounts.serverUrl();
+    if (serverUrl == null) throw const NoServerConfigured();
+    final client = clientFactory(Uri.parse(serverUrl));
+
+    final totals = <String, int>{};
+    for (final accountId in query.accountIds) {
+      final apiKey = await _accounts.apiKeyFor(accountId);
+      if (apiKey == null) continue;
+      final page = await client.searchAssets(
+        apiKey: apiKey,
+        filter: query.toFilter(),
+      );
+      totals[accountId] = page.total;
+    }
+    return totals;
   }
 }
 
