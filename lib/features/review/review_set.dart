@@ -6,6 +6,7 @@ class ReviewEntry {
   const ReviewEntry({
     required this.assetId,
     required this.ownerId,
+    required this.viewingAccountId,
     required this.filename,
     required this.capturedAt,
     required this.mediaType,
@@ -17,6 +18,13 @@ class ReviewEntry {
 
   /// Who owns this Asset — who may delete it, once Execute exists.
   final String ownerId;
+
+  /// The configured Account whose key can fetch this entry's media.
+  ///
+  /// For an Album this is constant across every entry (any member can read a
+  /// shared Album); for a Timeline Query it varies per entry, since Immich
+  /// search returns only the key holder's own Assets.
+  final String viewingAccountId;
 
   final String filename;
   final DateTime capturedAt;
@@ -34,6 +42,7 @@ class ReviewEntry {
       other is ReviewEntry &&
       other.assetId == assetId &&
       other.ownerId == ownerId &&
+      other.viewingAccountId == viewingAccountId &&
       other.filename == filename &&
       other.capturedAt == capturedAt &&
       other.mediaType == mediaType &&
@@ -44,6 +53,7 @@ class ReviewEntry {
   int get hashCode => Object.hash(
     assetId,
     ownerId,
+    viewingAccountId,
     filename,
     capturedAt,
     mediaType,

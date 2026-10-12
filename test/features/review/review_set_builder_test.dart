@@ -34,6 +34,7 @@ void main() {
       final set = await buildReviewSet(
         const [],
         fetchStack: (_) async => throw UnimplementedError(),
+        viewingAccountId: (_) => 'user-michal',
       );
 
       expect(set.isEmpty, isTrue);
@@ -43,6 +44,7 @@ void main() {
       final set = await buildReviewSet(
         [_asset('asset-1')],
         fetchStack: (_) async => throw UnimplementedError(),
+        viewingAccountId: (_) => 'user-michal',
       );
 
       expect(set.entries, hasLength(1));
@@ -61,10 +63,11 @@ void main() {
 
       final set = await buildReviewSet(
         [_asset('asset-primary', stackId: 'stack-1')],
-        fetchStack: (id) async {
-          expect(id, 'stack-1');
+        fetchStack: (asset) async {
+          expect(asset.stackId, 'stack-1');
           return stack;
         },
+        viewingAccountId: (_) => 'user-michal',
       );
 
       expect(set.entries, hasLength(2));
@@ -82,6 +85,7 @@ void main() {
           _asset('motion', type: AssetType.video),
         ],
         fetchStack: (_) async => throw UnimplementedError(),
+        viewingAccountId: (_) => 'user-michal',
       );
 
       expect(set.entries.map((e) => e.assetId), ['still']);
@@ -101,6 +105,7 @@ void main() {
       final set = await buildReviewSet(
         [_asset('still', stackId: 'stack-1')],
         fetchStack: (_) async => stack,
+        viewingAccountId: (_) => 'user-michal',
       );
 
       expect(set.entries.map((e) => e.assetId), ['still', 'raw-pair']);
@@ -123,6 +128,7 @@ void main() {
           _asset('early', capturedAt: '2020-01-01T00:00:00.000Z'),
         ],
         fetchStack: (_) async => stack,
+        viewingAccountId: (_) => 'user-michal',
       );
 
       expect(set.entries.map((e) => e.assetId), [
@@ -144,19 +150,21 @@ void main() {
 
       await buildReviewSet(
         stacked,
-        fetchStack: (id) async {
+        fetchStack: (asset) async {
           inFlight++;
           maxInFlight = maxInFlight < inFlight ? inFlight : maxInFlight;
           // Yield so overlapping calls actually race each other.
           await Future<void>.delayed(Duration.zero);
           inFlight--;
-          final index = int.parse(id.split('-').last);
+          final stackId = asset.stackId!;
+          final index = int.parse(stackId.split('-').last);
           return ImmichStack(
-            id: id,
+            id: stackId,
             primaryAssetId: 'primary-$index',
             assets: [_asset('primary-$index')],
           );
         },
+        viewingAccountId: (_) => 'user-michal',
       );
 
       expect(maxInFlight, lessThanOrEqualTo(8));
@@ -167,6 +175,7 @@ void main() {
         final set = await buildReviewSet(
           [_asset('asset-1', cameraMake: 'Canon', cameraModel: 'EOS R5')],
           fetchStack: (_) async => throw UnimplementedError(),
+          viewingAccountId: (_) => 'user-michal',
         );
 
         expect(set.entries.single.cameraLabel, 'Canon EOS R5');
@@ -176,6 +185,7 @@ void main() {
         final set = await buildReviewSet(
           [_asset('asset-1', cameraModel: 'EOS R5')],
           fetchStack: (_) async => throw UnimplementedError(),
+          viewingAccountId: (_) => 'user-michal',
         );
 
         expect(set.entries.single.cameraLabel, 'EOS R5');
@@ -185,10 +195,41 @@ void main() {
         final set = await buildReviewSet(
           [_asset('asset-1')],
           fetchStack: (_) async => throw UnimplementedError(),
+          viewingAccountId: (_) => 'user-michal',
         );
 
         expect(set.entries.single.cameraLabel, isNull);
       });
+    });
+
+    group('viewingAccountId', () {
+      test(
+        'is stamped per-asset for both top-level and Stack-expanded entries',
+        () async {
+          final stack = ImmichStack(
+            id: 'stack-1',
+            primaryAssetId: 'primary',
+            assets: [
+              _asset('primary', ownerId: 'user-alex', stackId: 'stack-1'),
+              _asset('secondary', ownerId: 'user-sam'),
+            ],
+          );
+
+          final set = await buildReviewSet(
+            [
+              _asset('top-level', ownerId: 'user-michal'),
+              _asset('primary', ownerId: 'user-alex', stackId: 'stack-1'),
+            ],
+            fetchStack: (_) async => stack,
+            viewingAccountId: (asset) => asset.ownerId,
+          );
+
+          final byId = {for (final e in set.entries) e.assetId: e};
+          expect(byId['top-level']!.viewingAccountId, 'user-michal');
+          expect(byId['primary']!.viewingAccountId, 'user-alex');
+          expect(byId['secondary']!.viewingAccountId, 'user-sam');
+        },
+      );
     });
   });
 
@@ -224,7 +265,9 @@ void main() {
 
       final set = await buildReviewSet(
         assets,
-        fetchStack: (stackId) => client.stack(apiKey: 'secret', stackId: stackId),
+        fetchStack: (asset) =>
+            client.stack(apiKey: 'secret', stackId: asset.stackId!),
+        viewingAccountId: (_) => 'user-michal',
       );
 
       expect(set.entries.map((e) => e.assetId), [

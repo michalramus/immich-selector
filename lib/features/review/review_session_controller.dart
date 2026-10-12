@@ -213,7 +213,9 @@ class ReviewSession extends _$ReviewSession {
 
     final reviewSet = await buildReviewSet(
       assets,
-      fetchStack: (stackId) => _client.stack(apiKey: _apiKey, stackId: stackId),
+      fetchStack: (asset) =>
+          _client.stack(apiKey: _apiKey, stackId: asset.stackId!),
+      viewingAccountId: (_) => album.viewingAccountId,
     );
 
     if (!reviewSet.isEmpty) {

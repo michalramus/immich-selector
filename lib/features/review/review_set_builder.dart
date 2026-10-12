@@ -16,7 +16,8 @@ const _stackExpansionConcurrency = 8;
 /// up — top-level or inside a Stack — and orders the result chronologically.
 Future<ReviewSet> buildReviewSet(
   List<ImmichAsset> assets, {
-  required Future<ImmichStack> Function(String stackId) fetchStack,
+  required Future<ImmichStack> Function(ImmichAsset asset) fetchStack,
+  required String Function(ImmichAsset asset) viewingAccountId,
 }) async {
   final entries = <ReviewEntry>[];
   final livePhotoVideoIds = <String>{};
@@ -25,7 +26,13 @@ Future<ReviewSet> buildReviewSet(
     if (asset.livePhotoVideoId != null) {
       livePhotoVideoIds.add(asset.livePhotoVideoId!);
     }
-    entries.add(_toEntry(asset, isStacked: isStacked));
+    entries.add(
+      _toEntry(
+        asset,
+        isStacked: isStacked,
+        viewingAccountId: viewingAccountId(asset),
+      ),
+    );
   }
 
   final stacked = assets.where((asset) => asset.stackId != null).toList();
@@ -37,9 +44,7 @@ Future<ReviewSet> buildReviewSet(
 
   for (var i = 0; i < stacked.length; i += _stackExpansionConcurrency) {
     final batch = stacked.skip(i).take(_stackExpansionConcurrency);
-    final stacks = await Future.wait(
-      batch.map((asset) => fetchStack(asset.stackId!)),
-    );
+    final stacks = await Future.wait(batch.map(fetchStack));
     for (final stack in stacks) {
       for (final member in stack.assets) {
         collect(member, isStacked: true);
@@ -55,16 +60,20 @@ Future<ReviewSet> buildReviewSet(
   return ReviewSet(reviewable);
 }
 
-ReviewEntry _toEntry(ImmichAsset asset, {required bool isStacked}) =>
-    ReviewEntry(
-      assetId: asset.id,
-      ownerId: asset.ownerId,
-      filename: asset.originalFileName,
-      capturedAt: asset.fileCreatedAt,
-      mediaType: asset.type,
-      isStacked: isStacked,
-      cameraLabel: _cameraLabel(asset),
-    );
+ReviewEntry _toEntry(
+  ImmichAsset asset, {
+  required bool isStacked,
+  required String viewingAccountId,
+}) => ReviewEntry(
+  assetId: asset.id,
+  ownerId: asset.ownerId,
+  viewingAccountId: viewingAccountId,
+  filename: asset.originalFileName,
+  capturedAt: asset.fileCreatedAt,
+  mediaType: asset.type,
+  isStacked: isStacked,
+  cameraLabel: _cameraLabel(asset),
+);
 
 String? _cameraLabel(ImmichAsset asset) {
   final parts = [
