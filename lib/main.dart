@@ -5,6 +5,7 @@ import 'package:media_kit/media_kit.dart';
 import 'features/accounts/accounts_screen.dart';
 import 'features/shortcuts/shortcuts_screen.dart';
 import 'features/sources/album_browser_screen.dart';
+import 'features/sources/query_builder_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -56,6 +57,10 @@ class _HomeShellState extends State<_HomeShell> {
       label: Text('Albums'),
     ),
     NavigationRailDestination(
+      icon: Icon(Icons.filter_alt_outlined),
+      label: Text('Timeline Query'),
+    ),
+    NavigationRailDestination(
       icon: Icon(Icons.keyboard_outlined),
       label: Text('Shortcuts'),
     ),
@@ -64,6 +69,7 @@ class _HomeShellState extends State<_HomeShell> {
   static const _screens = [
     AccountsScreen(),
     AlbumBrowserScreen(),
+    QueryBuilderScreen(),
     ShortcutsScreen(),
   ];
 
