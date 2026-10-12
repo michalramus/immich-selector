@@ -8,6 +8,15 @@ AssetType _assetTypeFromJson(String value) => switch (value) {
   _ => AssetType.other,
 };
 
+/// The reverse of [_assetTypeFromJson] - for building a search filter that
+/// restricts results to one media type, rather than reading one back.
+String assetTypeToJson(AssetType type) => switch (type) {
+  AssetType.image => 'IMAGE',
+  AssetType.video => 'VIDEO',
+  AssetType.audio => 'AUDIO',
+  AssetType.other => 'OTHER',
+};
+
 /// One photo or video, as Immich describes it in an Album, search result or
 /// Stack.
 class ImmichAsset {

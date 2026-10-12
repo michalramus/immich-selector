@@ -129,6 +129,26 @@ class ImmichClient {
     return _shaped(request, reply, ImmichSearchPage.fromJson);
   }
 
+  /// One page of a structured-filter metadata search - the Timeline Query
+  /// Source's read path, as [searchAlbumAssets] is the Album Source's.
+  ///
+  /// Pass the previous call's [ImmichSearchPage.nextCursor] back as [cursor]
+  /// to keep paging; a null `nextCursor` means the last page was this one.
+  Future<ImmichSearchPage> searchAssets({
+    required String apiKey,
+    required ImmichAssetFilter filter,
+    String? cursor,
+  }) async {
+    final request = TransportRequest(
+      method: 'POST',
+      path: '/search/metadata',
+      headers: {_apiKeyHeader: apiKey},
+      jsonBody: {'filter': filter.toFilterJson(), 'cursor': ?cursor},
+    );
+    final reply = await _getJsonObject(request);
+    return _shaped(request, reply, ImmichSearchPage.fromJson);
+  }
+
   /// A Stack's full membership. See [ImmichStack].
   Future<ImmichStack> stack({
     required String apiKey,
