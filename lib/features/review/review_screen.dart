@@ -115,23 +115,53 @@ Future<void> showSelectionContextMenu(
 /// A video entry autoplays muted and looping in the viewer, with `K`
 /// pause/resume, `J`/`L` scrub and a draggable scrub bar (#6) — `space`
 /// still means Keep, never play/pause, exactly as it does for a photo.
-class ReviewScreen extends ConsumerWidget {
+class ReviewScreen extends ConsumerStatefulWidget {
   const ReviewScreen({required this.source, super.key});
 
   final Source source;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ReviewScreen> createState() => _ReviewScreenState();
+}
+
+class _ReviewScreenState extends ConsumerState<ReviewScreen> {
+  /// Whether the fuller Asset info panel (#10) is docked on the right -
+  /// closed by default so it never shrinks the viewer uninvited. Owned here,
+  /// above the AsyncValue switch below, so the AppBar's toggle button and
+  /// `_ReviewShell`'s `I` shortcut always drive the same state regardless of
+  /// which Review Set/Session is currently shown.
+  bool _showInfoPanel = false;
+
+  void _toggleInfoPanel() => setState(() => _showInfoPanel = !_showInfoPanel);
+
+  @override
+  Widget build(BuildContext context) {
+    final source = widget.source;
     final session = ref.watch(reviewSessionProvider(source));
 
     return Scaffold(
-      appBar: AppBar(title: Text(source.title)),
+      appBar: AppBar(
+        title: Text(source.title),
+        actions: [
+          IconButton(
+            key: const Key('toggle-info-panel-button'),
+            icon: Icon(_showInfoPanel ? Icons.info : Icons.info_outline),
+            tooltip: 'Toggle Asset info panel (I)',
+            onPressed: _toggleInfoPanel,
+          ),
+        ],
+      ),
       body: switch (session) {
         AsyncError(:final error) => Center(child: Text('$error')),
         AsyncData(:final value) =>
           value.reviewSet.isEmpty
               ? Center(child: Text('Nothing to review in "${source.title}".'))
-              : _ReviewShell(source: source, state: value),
+              : _ReviewShell(
+                  source: source,
+                  state: value,
+                  showInfoPanel: _showInfoPanel,
+                  onToggleInfoPanel: _toggleInfoPanel,
+                ),
         _ => const Center(child: CircularProgressIndicator()),
       },
     );
@@ -144,10 +174,21 @@ class ReviewScreen extends ConsumerWidget {
 /// what makes "switching never loses your place" trivially true: neither
 /// view is ever unmounted along with the state the other needs.
 class _ReviewShell extends ConsumerStatefulWidget {
-  const _ReviewShell({required this.source, required this.state});
+  const _ReviewShell({
+    required this.source,
+    required this.state,
+    required this.showInfoPanel,
+    required this.onToggleInfoPanel,
+  });
 
   final Source source;
   final ReviewSessionState state;
+
+  /// Owned by [ReviewScreen], not here - the AppBar's toggle button lives
+  /// above this widget, so both it and this widget's own `I` shortcut need
+  /// to drive the same state.
+  final bool showInfoPanel;
+  final VoidCallback onToggleInfoPanel;
 
   @override
   ConsumerState<_ReviewShell> createState() => _ReviewShellState();
@@ -156,17 +197,11 @@ class _ReviewShell extends ConsumerStatefulWidget {
 class _ReviewShellState extends ConsumerState<_ReviewShell> {
   ReviewViewMode _mode = ReviewViewMode.viewer;
 
-  /// Whether the fuller Asset info panel (#10) is docked on the right -
-  /// closed by default so it never shrinks the viewer uninvited.
-  bool _showInfoPanel = false;
-
   void _toggleMode() => setState(() {
     _mode = _mode == ReviewViewMode.viewer
         ? ReviewViewMode.grid
         : ReviewViewMode.viewer;
   });
-
-  void _toggleInfoPanel() => setState(() => _showInfoPanel = !_showInfoPanel);
 
   @override
   Widget build(BuildContext context) {
@@ -197,7 +232,7 @@ class _ReviewShellState extends ConsumerState<_ReviewShell> {
         LogicalKeySet(LogicalKeyboardKey.meta, LogicalKeyboardKey.keyA):
             notifier.selectAll,
         LogicalKeySet(LogicalKeyboardKey.keyG): _toggleMode,
-        LogicalKeySet(LogicalKeyboardKey.keyI): _toggleInfoPanel,
+        LogicalKeySet(LogicalKeyboardKey.keyI): widget.onToggleInfoPanel,
       },
       // No Focus here: CallbackShortcuts dispatches by walking UP from
       // whichever node actually holds focus, so the autofocus Focus must sit
@@ -230,7 +265,7 @@ class _ReviewShellState extends ConsumerState<_ReviewShell> {
               ],
             ),
           ),
-          if (_showInfoPanel) _AssetInfoPanel(entry: state.current),
+          if (widget.showInfoPanel) _AssetInfoPanel(entry: state.current),
         ],
       ),
     );

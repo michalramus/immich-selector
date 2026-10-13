@@ -394,6 +394,33 @@ void main() {
       await unmount(tester);
     });
 
+    testWidgets(
+      'the AppBar toggle button opens and closes it, same as I',
+      (tester) async {
+        final container = await buildContainer();
+        final album = stubAlbum(1);
+        transport.stubJson('/assets/asset-0', {
+          'originalPath': '/photos/asset-0.jpg',
+          'width': 100,
+          'height': 100,
+        });
+        transport.stubJson('/albums', <Object?>[]);
+
+        await pumpReviewScreen(tester, container, album);
+        expect(find.byKey(const Key('asset-info-panel')), findsNothing);
+
+        await tester.tap(find.byKey(const Key('toggle-info-panel-button')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('asset-info-panel')), findsOne);
+
+        await tester.tap(find.byKey(const Key('toggle-info-panel-button')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('asset-info-panel')), findsNothing);
+
+        await unmount(tester);
+      },
+    );
+
     testWidgets('available for a Timeline Query Source too', (tester) async {
       final container = await buildContainer();
       stubSearch([assetJson(0)]);
