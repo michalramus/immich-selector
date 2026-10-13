@@ -43,6 +43,23 @@ Matrix4 centeredZoomMatrix(double scale, Size? viewport) {
     ..translateByDouble(-cx, -cy, 0, 1);
 }
 
+/// Applies a [SelectionGesture] to [index] — the one place the grid's mouse
+/// gestures and the filmstrip's tap agree on what toggle/extend/replace mean.
+void _applySelectionGesture(
+  SelectionGesture gesture,
+  ReviewSession notifier,
+  int index,
+) {
+  switch (gesture) {
+    case SelectionGesture.toggle:
+      notifier.toggleIndexSelection(index);
+    case SelectionGesture.extend:
+      notifier.extendSelectionTo(index);
+    case SelectionGesture.replace:
+      notifier.replaceSelection({index}, current: index);
+  }
+}
+
 /// Whether the Reviewer is looking at one Asset at a time, or the whole
 /// Review Set at grid scale (#5). `G` toggles between the two; both read and
 /// drive the same shared [ReviewSessionState].
@@ -1166,25 +1183,24 @@ class _FilmstripState extends ConsumerState<_Filmstrip> {
           // toggle/range-extend the grid's mouse gestures give, so a
           // selection can be built from the filmstrip without switching to
           // the grid first.
-          onTap: () {
-            if (HardwareKeyboard.instance.isMetaPressed) {
-              notifier.toggleIndexSelection(absoluteIndex);
-            } else if (HardwareKeyboard.instance.isShiftPressed) {
-              notifier.extendSelectionTo(absoluteIndex);
-            } else {
-              notifier.replaceSelection({
-                absoluteIndex,
-              }, current: absoluteIndex);
-            }
-          },
+          onTap: () => _applySelectionGesture(
+            selectionGestureFor(
+              isMetaPressed: HardwareKeyboard.instance.isMetaPressed,
+              isShiftPressed: HardwareKeyboard.instance.isShiftPressed,
+            ),
+            notifier,
+            absoluteIndex,
+          ),
           // Right-click an unselected thumbnail to act on just it, same
           // "right-click selects first" convention as the grid; right-click
           // one already in the selection to act on the whole thing.
           onSecondaryTapUp: (details) {
             if (!widget.state.selectedIndices.contains(absoluteIndex)) {
-              notifier.replaceSelection({
+              _applySelectionGesture(
+                SelectionGesture.replace,
+                notifier,
                 absoluteIndex,
-              }, current: absoluteIndex);
+              );
             }
             showSelectionContextMenu(context, details.globalPosition, notifier);
           },
@@ -1339,10 +1355,6 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
     super.dispose();
   }
 
-  int get _lastIndex => widget.state.reviewSet.length - 1;
-
-  int get _maxRow => _lastIndex ~/ _columnCount;
-
   /// Centres the current entry's row in the viewport — the grid's analogue
   /// of `_FilmstripState._scrollToCurrent`.
   void _scrollToCurrent({bool animate = true}) {
@@ -1369,26 +1381,23 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
   Offset _toContent(Offset local) =>
       Offset(local.dx, local.dy + _controller.offset);
 
-  int _indexAtContent(Offset point) {
-    final col = (point.dx / _targetTileExtent).floor().clamp(
-      0,
-      _columnCount - 1,
-    );
-    final row = (point.dy / _targetTileExtent).floor().clamp(0, _maxRow);
-    return (row * _columnCount + col).clamp(0, _lastIndex);
-  }
+  int _indexAtContent(Offset point) => indexAtPoint(
+    point,
+    columnCount: _columnCount,
+    tileExtent: _targetTileExtent,
+    itemCount: widget.state.reviewSet.length,
+  );
 
   void _onPanDown(DragDownDetails details) {
     final point = _toContent(details.localPosition);
     final notifier = ref.read(reviewSessionProvider(widget.source).notifier);
-    if (HardwareKeyboard.instance.isMetaPressed) {
+    final gesture = selectionGestureFor(
+      isMetaPressed: HardwareKeyboard.instance.isMetaPressed,
+      isShiftPressed: HardwareKeyboard.instance.isShiftPressed,
+    );
+    if (gesture != SelectionGesture.replace) {
       _dragStart = null;
-      notifier.toggleIndexSelection(_indexAtContent(point));
-      return;
-    }
-    if (HardwareKeyboard.instance.isShiftPressed) {
-      _dragStart = null;
-      notifier.extendSelectionTo(_indexAtContent(point));
+      _applySelectionGesture(gesture, notifier, _indexAtContent(point));
       return;
     }
     _dragStart = point;
@@ -1415,8 +1424,11 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
 
     final notifier = ref.read(reviewSessionProvider(widget.source).notifier);
     if (rect.width < _clickThreshold && rect.height < _clickThreshold) {
-      final index = _indexAtContent(start);
-      notifier.replaceSelection({index}, current: index);
+      _applySelectionGesture(
+        SelectionGesture.replace,
+        notifier,
+        _indexAtContent(start),
+      );
       return;
     }
 
@@ -1440,7 +1452,7 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
     final notifier = ref.read(reviewSessionProvider(widget.source).notifier);
     final index = _indexAtContent(_toContent(details.localPosition));
     if (!widget.state.selectedIndices.contains(index)) {
-      notifier.replaceSelection({index}, current: index);
+      _applySelectionGesture(SelectionGesture.replace, notifier, index);
     }
     showSelectionContextMenu(context, details.globalPosition, notifier);
   }
