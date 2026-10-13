@@ -637,6 +637,109 @@ void main() {
     });
   });
 
+  group('assetDetail', () {
+    test('reads full EXIF, GPS, file size and people', () async {
+      transport.stubJson('/assets/asset-1', {
+        'originalPath': '/photos/2024/IMG_0001.jpg',
+        'width': 4032,
+        'height': 3024,
+        'people': [
+          {'id': 'person-1', 'name': 'Alex'},
+        ],
+        'exifInfo': {
+          'fileSizeInByte': 5242880,
+          'iso': 400,
+          'fNumber': 2.8,
+          'exposureTime': '1/125',
+          'lensModel': 'RF35mm F1.8',
+          'latitude': 51.5,
+          'longitude': -0.12,
+          'city': 'London',
+          'country': 'United Kingdom',
+        },
+      });
+
+      final detail = await client.assetDetail(
+        apiKey: 'secret',
+        assetId: 'asset-1',
+      );
+
+      expect(detail.originalPath, '/photos/2024/IMG_0001.jpg');
+      expect(detail.width, 4032);
+      expect(detail.height, 3024);
+      expect(detail.people, ['Alex']);
+      expect(detail.fileSizeInByte, 5242880);
+      expect(detail.iso, 400);
+      expect(detail.fNumber, 2.8);
+      expect(detail.exposureTime, '1/125');
+      expect(detail.lensModel, 'RF35mm F1.8');
+      expect(detail.hasGps, isTrue);
+      expect(detail.locationLabel, 'London, United Kingdom');
+    });
+
+    test('hits GET /assets/{id} with the key and no query', () async {
+      transport.stubJson('/assets/asset-1', {
+        'originalPath': '/photos/2024/IMG_0001.jpg',
+        'width': null,
+        'height': null,
+      });
+
+      await client.assetDetail(apiKey: 'secret', assetId: 'asset-1');
+
+      expect(transport.lastRequest.method, 'GET');
+      expect(transport.lastRequest.path, '/assets/asset-1');
+      expect(transport.lastRequest.headers['x-api-key'], 'secret');
+      expect(transport.lastRequest.query, isEmpty);
+    });
+
+    test('a 401 is a rejected key, same as any other endpoint', () async {
+      transport.stubStatus('/assets/asset-1', 401);
+
+      await expectLater(
+        client.assetDetail(apiKey: 'secret', assetId: 'asset-1'),
+        throwsA(isA<ApiKeyRejected>()),
+      );
+    });
+  });
+
+  group('albumsContaining', () {
+    final payload = [
+      {
+        'id': 'album-1',
+        'albumName': 'Summer 2020',
+        'assetCount': 42,
+        'createdAt': '2020-06-01T00:00:00.000Z',
+        'updatedAt': '2020-08-31T00:00:00.000Z',
+        'albumUsers': [
+          {'user': _user('user-michal', 'Michal'), 'role': 'editor'},
+        ],
+        'shared': false,
+      },
+    ];
+
+    test('reads every Album the Asset belongs to', () async {
+      transport.stubJson('/albums', payload);
+
+      final albums = await client.albumsContaining(
+        apiKey: 'secret',
+        assetId: 'asset-1',
+      );
+
+      expect(albums, hasLength(1));
+      expect(albums.single.name, 'Summer 2020');
+    });
+
+    test('asks /albums with assetId as a query parameter', () async {
+      transport.stubJson('/albums', payload);
+
+      await client.albumsContaining(apiKey: 'secret', assetId: 'asset-1');
+
+      expect(transport.lastRequest.path, '/albums');
+      expect(transport.lastRequest.query, {'assetId': 'asset-1'});
+      expect(transport.lastRequest.headers['x-api-key'], 'secret');
+    });
+  });
+
   group('thumbnailBytes', () {
     final bytes = [0xFF, 0xD8, 0xFF, 0xD9];
 

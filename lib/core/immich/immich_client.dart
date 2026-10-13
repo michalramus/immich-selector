@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'album.dart';
+import 'asset_detail.dart';
 import 'immich_failure.dart';
 import 'immich_user.dart';
 import 'search.dart';
@@ -167,6 +168,40 @@ class ImmichClient {
     );
     final reply = await _getJsonObject(request);
     return _shaped(request, reply, (json) => json['total']! as int);
+  }
+
+  /// One Asset's full detail - EXIF, GPS, file size, original path and
+  /// recognised people (#10) - beyond what a search/Album/Stack result
+  /// carries. See [albumsContaining] for which Album(s) hold it.
+  Future<ImmichAssetDetail> assetDetail({
+    required String apiKey,
+    required String assetId,
+  }) async {
+    final request = TransportRequest(
+      method: 'GET',
+      path: '/assets/$assetId',
+      headers: {_apiKeyHeader: apiKey},
+    );
+    final reply = await _getJsonObject(request);
+    return _shaped(request, reply, ImmichAssetDetail.fromJson);
+  }
+
+  /// Every Album [assetId] belongs to, visible to [apiKey]'s holder.
+  ///
+  /// `AssetResponseDto` carries no such field; this is the one Immich
+  /// endpoint that answers "which Albums is this Asset in" (#10).
+  Future<List<ImmichAlbumSummary>> albumsContaining({
+    required String apiKey,
+    required String assetId,
+  }) async {
+    final request = TransportRequest(
+      method: 'GET',
+      path: '/albums',
+      query: {'assetId': assetId},
+      headers: {_apiKeyHeader: apiKey},
+    );
+    final reply = await _getJsonArray(request);
+    return _shapedList(request, reply, ImmichAlbumSummary.fromJson);
   }
 
   /// A Stack's full membership. See [ImmichStack].
