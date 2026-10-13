@@ -274,7 +274,7 @@ class ReviewSession extends _$ReviewSession {
         }
 
         final filter = query.toFilter();
-        final (collected, totals) = await _fetchAll(
+        final (collected, counts) = await _fetchAll(
           accounts: includedAccounts,
           fetchPage: (apiKey, cursor) =>
               _client.searchAssets(apiKey: apiKey, filter: filter, cursor: cursor),
@@ -282,11 +282,11 @@ class ReviewSession extends _$ReviewSession {
 
         assets = collected;
         owners = [
-          for (final MapEntry(key: accountId, value: total) in totals.entries)
+          for (final MapEntry(key: accountId, value: count) in counts.entries)
             Owner(
               id: accountId,
               displayName: knownAccounts[accountId]?.displayName ?? accountId,
-              assetCount: total,
+              assetCount: count,
               hasAccount: true,
             ),
         ];
@@ -533,11 +533,16 @@ class ReviewSession extends _$ReviewSession {
 
 /// Pages every `(accountId, apiKey)` pair in [accounts] to exhaustion via
 /// [fetchPage] — concurrently, since one Account's pages never depend on
-/// another's — and returns every Asset collected plus each Account's
-/// first-page match total. Shared by the Album branch (a single-entry list)
-/// and the Timeline Query branch (one entry per included Account) of
+/// another's — and returns every Asset collected plus each Account's own
+/// collected count. Shared by the Album branch (a single-entry list) and
+/// the Timeline Query branch (one entry per included Account) of
 /// [ReviewSession.build], which otherwise differed only in which search
 /// method they called.
+///
+/// The count is how many Assets were actually gathered for that Account,
+/// not a `total` field off the search response — `SearchAssetResponseDto
+/// .total` is deprecated, and a real count can never drift from what the
+/// Review Set actually contains the way a server-reported snapshot could.
 Future<(List<ImmichAsset>, Map<String, int>)> _fetchAll({
   required List<(String accountId, String apiKey)> accounts,
   required Future<ImmichSearchPage> Function(String apiKey, String? cursor)
@@ -547,23 +552,21 @@ Future<(List<ImmichAsset>, Map<String, int>)> _fetchAll({
     accounts.map((entry) async {
       final (accountId, apiKey) = entry;
       final collected = <ImmichAsset>[];
-      var total = 0;
       String? cursor;
       do {
         final page = await fetchPage(apiKey, cursor);
-        total = page.total;
         collected.addAll(page.assets);
         cursor = page.nextCursor;
       } while (cursor != null);
-      return (accountId, collected, total);
+      return (accountId, collected);
     }),
   );
 
   final assets = <ImmichAsset>[];
-  final totals = <String, int>{};
-  for (final (accountId, collected, total) in perAccount) {
+  final counts = <String, int>{};
+  for (final (accountId, collected) in perAccount) {
     assets.addAll(collected);
-    totals[accountId] = total;
+    counts[accountId] = collected.length;
   }
-  return (assets, totals);
+  return (assets, counts);
 }

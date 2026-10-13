@@ -492,6 +492,41 @@ void main() {
     });
   });
 
+  group('searchStatistics', () {
+    test('posts the filter to /search/statistics and returns the total', () async {
+      transport.stubJson('/search/statistics', {'total': 42});
+
+      final total = await client.searchStatistics(
+        apiKey: 'secret',
+        filter: const ImmichAssetFilter(inAnyAlbum: false),
+      );
+
+      expect(transport.lastRequest.path, '/search/statistics');
+      expect(transport.lastRequest.method, 'POST');
+      expect(transport.lastRequest.jsonBody, {
+        'filter': {
+          'hasAlbums': {'eq': false},
+          'visibility': {'eq': 'timeline'},
+        },
+      });
+      expect(total, 42);
+    });
+
+    test('sends no cursor field at all - this endpoint has no paging', () async {
+      transport.stubJson('/search/statistics', {'total': 0});
+
+      await client.searchStatistics(
+        apiKey: 'secret',
+        filter: const ImmichAssetFilter(),
+      );
+
+      expect(
+        (transport.lastRequest.jsonBody! as Map).containsKey('cursor'),
+        isFalse,
+      );
+    });
+  });
+
   group('ImmichAssetFilter.toFilterJson', () {
     test('an empty filter has only the always-present visibility key', () {
       expect(const ImmichAssetFilter().toFilterJson(), {

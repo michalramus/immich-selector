@@ -149,6 +149,26 @@ class ImmichClient {
     return _shaped(request, reply, ImmichSearchPage.fromJson);
   }
 
+  /// The total match count [filter] would find, with no Assets fetched.
+  ///
+  /// `SearchAssetResponseDto.total` - what [searchAssets]'s own response
+  /// carries - has been deprecated since Immich v3.0; `/search/statistics`
+  /// is the current, purpose-built endpoint for a count alone, so a preview
+  /// shown before a Review Session starts goes through this instead.
+  Future<int> searchStatistics({
+    required String apiKey,
+    required ImmichAssetFilter filter,
+  }) async {
+    final request = TransportRequest(
+      method: 'POST',
+      path: '/search/statistics',
+      headers: {_apiKeyHeader: apiKey},
+      jsonBody: {'filter': filter.toFilterJson()},
+    );
+    final reply = await _getJsonObject(request);
+    return _shaped(request, reply, (json) => json['total']! as int);
+  }
+
   /// A Stack's full membership. See [ImmichStack].
   Future<ImmichStack> stack({
     required String apiKey,

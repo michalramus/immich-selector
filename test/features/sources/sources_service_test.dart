@@ -264,16 +264,6 @@ void main() {
     },
   );
 
-  Map<String, Object?> searchTotalJson(int total) => {
-    'assets': {
-      'items': <Object?>[],
-      'count': 0,
-      'total': total,
-      'nextCursor': null,
-    },
-    'albums': {'items': <Object?>[], 'count': 0, 'total': 0},
-  };
-
   group('previewTimelineQuery', () {
     test('no included Accounts means no requests and an empty map', () async {
       final result = await service.previewTimelineQuery(
@@ -282,16 +272,16 @@ void main() {
 
       expect(result, isEmpty);
       expect(
-        transport.requests.where((r) => r.path == '/search/metadata'),
+        transport.requests.where((r) => r.path == '/search/statistics'),
         isEmpty,
       );
     });
 
     test(
-      'a single included Account gets one first-page search, no cursor',
+      'a single included Account gets one /search/statistics call',
       () async {
         await addMichal();
-        transport.stubJson('/search/metadata', searchTotalJson(42));
+        transport.stubJson('/search/statistics', {'total': 42});
 
         final query = TimelineQuery.year(2020, accountIds: const [
           'user-michal',
@@ -300,7 +290,7 @@ void main() {
 
         expect(result, {'user-michal': 42});
         final request = transport.requests.singleWhere(
-          (r) => r.path == '/search/metadata',
+          (r) => r.path == '/search/statistics',
         );
         expect(request.jsonBody, {'filter': query.toFilter().toFilterJson()});
       },
@@ -311,9 +301,9 @@ void main() {
       () async {
         await addMichal();
         await addPartner();
-        transport.stubJsonSequence('/search/metadata', [
-          searchTotalJson(10),
-          searchTotalJson(20),
+        transport.stubJsonSequence('/search/statistics', [
+          {'total': 10},
+          {'total': 20},
         ]);
 
         final result = await service.previewTimelineQuery(
@@ -325,7 +315,7 @@ void main() {
 
         expect(result, {'user-michal': 10, 'user-partner': 20});
         final keys = transport.requests
-            .where((r) => r.path == '/search/metadata')
+            .where((r) => r.path == '/search/statistics')
             .map((r) => r.headers['x-api-key'])
             .toList();
         expect(keys, ['secret-michal', 'secret-partner']);
@@ -334,7 +324,7 @@ void main() {
 
     test('an Account with no resolvable API key is skipped', () async {
       await addMichal();
-      transport.stubJson('/search/metadata', searchTotalJson(42));
+      transport.stubJson('/search/statistics', {'total': 42});
 
       final result = await service.previewTimelineQuery(
         TimelineQuery.year(
@@ -345,7 +335,7 @@ void main() {
 
       expect(result, {'user-michal': 42});
       expect(
-        transport.requests.where((r) => r.path == '/search/metadata'),
+        transport.requests.where((r) => r.path == '/search/statistics'),
         hasLength(1),
       );
     });
@@ -356,11 +346,11 @@ void main() {
         await addMichal();
         await addPartner();
         // Michal (included first) gets back a reply this app cannot read -
-        // `ImmichSearchPage.fromJson` throws, which `searchAssets` surfaces
-        // as `UnexpectedResponse`. Partner's later call still succeeds.
-        transport.stubJsonSequence('/search/metadata', [
-          {'assets': 'not an object'},
-          searchTotalJson(20),
+        // `ImmichClient.searchStatistics` surfaces that as `UnexpectedResponse`.
+        // Partner's later call still succeeds.
+        transport.stubJsonSequence('/search/statistics', [
+          {'not total': 'at all'},
+          {'total': 20},
         ]);
 
         final result = await service.previewTimelineQuery(

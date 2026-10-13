@@ -125,10 +125,11 @@ class SourcesService {
   /// The total match count [query] would find, per included Account.
   ///
   /// Immich's search has no Owner filter and returns only the key holder's
-  /// own Assets, so this issues one first-page search per included Account
-  /// — ignoring its items and cursor, only `total` is wanted — the same way
-  /// a Review Session itself will when it actually runs the query. Shown
-  /// before a Session starts so an unmanageable filter can be tightened.
+  /// own Assets, so this issues one `/search/statistics` call per included
+  /// Account - the current, non-deprecated way to get a count without
+  /// fetching any Assets - the same Accounts a Review Session itself will
+  /// search when it actually runs the query. Shown before a Session starts
+  /// so an unmanageable filter can be tightened.
   ///
   /// One Account's search failing (a revoked key, a transient server error)
   /// never hides the others' counts — this is a preview, not the Session
@@ -145,11 +146,10 @@ class SourcesService {
       final apiKey = await _accounts.apiKeyFor(accountId);
       if (apiKey == null) continue;
       try {
-        final page = await client.searchAssets(
+        totals[accountId] = await client.searchStatistics(
           apiKey: apiKey,
           filter: query.toFilter(),
         );
-        totals[accountId] = page.total;
       } on Exception {
         continue;
       }

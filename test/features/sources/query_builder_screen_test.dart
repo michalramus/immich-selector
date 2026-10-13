@@ -47,6 +47,8 @@ void main() {
     'email': 'partner@example.com',
   };
 
+  /// `/search/metadata`'s response shape - what actually building a Review
+  /// Set (Start Review) pages through.
   Map<String, Object?> searchResponse({
     required int total,
     List<Map<String, Object?>> items = const [],
@@ -58,6 +60,12 @@ void main() {
       'nextCursor': null,
     },
     'albums': {'items': <Object?>[], 'count': 0, 'total': 0},
+  };
+
+  /// `/search/statistics`'s response shape - what the live match-count
+  /// preview hits, without ever fetching any Assets.
+  Map<String, Object?> statisticsResponse({required int total}) => {
+    'total': total,
   };
 
   /// Sets up a server plus one Account (Michal); an optional second
@@ -98,6 +106,7 @@ void main() {
 
     // Default stub so every account's preview/search finds nothing, unless a
     // test overrides it with a more specific response.
+    transport.stubJson('/search/statistics', statisticsResponse(total: 0));
     transport.stubJson('/search/metadata', searchResponse(total: 0));
 
     return container;
@@ -120,7 +129,7 @@ void main() {
     tester,
   ) async {
     final container = await setUpAccounts();
-    transport.stubJson('/search/metadata', searchResponse(total: 42));
+    transport.stubJson('/search/statistics', statisticsResponse(total: 42));
 
     await pumpBuilder(tester, container);
 
@@ -178,7 +187,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final apiKeysUsed = transport.requests
-          .where((r) => r.path == '/search/metadata')
+          .where((r) => r.path == '/search/statistics')
           .map((r) => r.headers['x-api-key'])
           .toSet();
       expect(apiKeysUsed, {'secret-michal'});
@@ -273,7 +282,7 @@ void main() {
     'typing a min file size debounces: no request mid-keystroke, one once settled',
     (tester) async {
       final container = await setUpAccounts();
-      transport.stubJson('/search/metadata', searchResponse(total: 7));
+      transport.stubJson('/search/statistics', statisticsResponse(total: 7));
 
       await pumpBuilder(tester, container);
       await tester.ensureVisible(find.byKey(const Key('query-min-size-field')));
@@ -289,7 +298,7 @@ void main() {
       await tester.pump();
 
       expect(
-        transport.requests.where((r) => r.path == '/search/metadata'),
+        transport.requests.where((r) => r.path == '/search/statistics'),
         isEmpty,
         reason: 'still within the debounce window',
       );
@@ -297,7 +306,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
 
       final searchRequests = transport.requests
-          .where((r) => r.path == '/search/metadata')
+          .where((r) => r.path == '/search/statistics')
           .toList();
       expect(searchRequests, hasLength(1));
       final filter = (searchRequests.single.jsonBody! as Map)['filter']! as Map;

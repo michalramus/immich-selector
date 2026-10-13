@@ -696,6 +696,36 @@ void main() {
     );
 
     test(
+      'Owner.assetCount counts what was actually collected, not the '
+      'deprecated total field off the search response',
+      () async {
+        transport.stubJson(
+          '/search/metadata',
+          // A server reporting a stale/wrong `total` (deprecated upstream)
+          // must not leak into the Owner badge - only `items.length` should.
+          {
+            'assets': {
+              'items': [
+                timelineAssetJson('user-michal', 0, DateTime(2024, 1, 1)),
+              ],
+              'count': 1,
+              'total': 999,
+              'nextCursor': null,
+            },
+            'albums': {'items': <Object?>[], 'count': 0, 'total': 0},
+          },
+        );
+
+        final query = TimelineQuery.year(2024, accountIds: ['user-michal']);
+        final state = await container.read(
+          reviewSessionProvider(TimelineQuerySource(query)).future,
+        );
+
+        expect(state.owners.single.assetCount, 1);
+      },
+    );
+
+    test(
       'two included Accounts each search separately and merge chronologically',
       () async {
         transport.stubJson('/users/me', partnerUser);

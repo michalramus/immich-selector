@@ -29,8 +29,12 @@ class ImmichSearchPage {
   final String? nextCursor;
 
   /// How many Assets match in total, across every page - not just this
-  /// one's [assets.length]. Lets a caller show a match count before paging
-  /// through the rest.
+  /// one's [assets.length].
+  ///
+  /// Deprecated upstream (`SearchAssetResponseDto.total`, since Immich
+  /// v3.0) - parsed here because it's still part of the response shape, but
+  /// nothing in this app relies on it. A match count wanted before paging
+  /// through the rest goes through [ImmichClient.searchStatistics] instead.
   final int total;
 }
 
