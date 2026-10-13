@@ -112,75 +112,38 @@ class _QueryBuilderScreenState extends ConsumerState<QueryBuilderScreen> {
     });
   }
 
+  /// The bounds this screen's date-mode controls currently describe — the
+  /// same derivation [TimelineQuery.year]/[.month]/[.range] each do
+  /// internally, mirrored here so [_buildQuery] can build the query exactly
+  /// once instead of once per date mode.
+  (DateTime?, DateTime?) get _dateBounds => switch (_dateMode) {
+    _DateMode.allTime => (null, null),
+    _DateMode.year => (DateTime(_year), DateTime(_year + 1)),
+    _DateMode.month => (DateTime(_year, _month), DateTime(_year, _month + 1)),
+    _DateMode.custom => switch (_customRange) {
+      null => (null, null),
+      final range => (
+        range.start,
+        DateTime(range.end.year, range.end.month, range.end.day + 1),
+      ),
+    },
+  };
+
   TimelineQuery _buildQuery(List<String> accountIds) {
-    final minFileSizeBytes = parseFileSizeBytes(
-      _minSizeController.text,
-      _sizeUnit,
+    final (takenAtFrom, takenAtTo) = _dateBounds;
+    return TimelineQuery(
+      accountIds: accountIds,
+      takenAtFrom: takenAtFrom,
+      takenAtTo: takenAtTo,
+      inAnyAlbum: _inAnyAlbum,
+      mediaType: _mediaType,
+      includeArchived: _includeArchived,
+      unratedOnly: _unratedOnly,
+      hasPeople: _hasPeople,
+      minFileSizeBytes: parseFileSizeBytes(_minSizeController.text, _sizeUnit),
+      favorite: _favorite,
+      sortDescending: _sortDescending,
     );
-    return switch (_dateMode) {
-      _DateMode.allTime => TimelineQuery(
-        accountIds: accountIds,
-        inAnyAlbum: _inAnyAlbum,
-        mediaType: _mediaType,
-        includeArchived: _includeArchived,
-        unratedOnly: _unratedOnly,
-        hasPeople: _hasPeople,
-        minFileSizeBytes: minFileSizeBytes,
-        favorite: _favorite,
-        sortDescending: _sortDescending,
-      ),
-      _DateMode.year => TimelineQuery.year(
-        _year,
-        accountIds: accountIds,
-        inAnyAlbum: _inAnyAlbum,
-        mediaType: _mediaType,
-        includeArchived: _includeArchived,
-        unratedOnly: _unratedOnly,
-        hasPeople: _hasPeople,
-        minFileSizeBytes: minFileSizeBytes,
-        favorite: _favorite,
-        sortDescending: _sortDescending,
-      ),
-      _DateMode.month => TimelineQuery.month(
-        _year,
-        _month,
-        accountIds: accountIds,
-        inAnyAlbum: _inAnyAlbum,
-        mediaType: _mediaType,
-        includeArchived: _includeArchived,
-        unratedOnly: _unratedOnly,
-        hasPeople: _hasPeople,
-        minFileSizeBytes: minFileSizeBytes,
-        favorite: _favorite,
-        sortDescending: _sortDescending,
-      ),
-      _DateMode.custom => switch (_customRange) {
-        null => TimelineQuery(
-          accountIds: accountIds,
-          inAnyAlbum: _inAnyAlbum,
-          mediaType: _mediaType,
-          includeArchived: _includeArchived,
-          unratedOnly: _unratedOnly,
-          hasPeople: _hasPeople,
-          minFileSizeBytes: minFileSizeBytes,
-          favorite: _favorite,
-          sortDescending: _sortDescending,
-        ),
-        final range => TimelineQuery.range(
-          range.start,
-          range.end,
-          accountIds: accountIds,
-          inAnyAlbum: _inAnyAlbum,
-          mediaType: _mediaType,
-          includeArchived: _includeArchived,
-          unratedOnly: _unratedOnly,
-          hasPeople: _hasPeople,
-          minFileSizeBytes: minFileSizeBytes,
-          favorite: _favorite,
-          sortDescending: _sortDescending,
-        ),
-      },
-    };
   }
 
   @override
