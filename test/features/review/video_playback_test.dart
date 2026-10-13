@@ -59,7 +59,7 @@ class _StalePositionVideoPlayback extends VideoPlayback {
   Widget buildOutput() => const SizedBox.shrink();
 
   @override
-  Future<void> dispose() async {}
+  Future<void> disposeImpl() async {}
 }
 
 void main() {

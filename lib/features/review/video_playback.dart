@@ -100,15 +100,6 @@ abstract class VideoPlayback {
     );
   }
 
-  /// Implementers must call this from their own [dispose] override, so
-  /// [seekRelative]'s internal tracking doesn't outlive the player it was
-  /// following.
-  @protected
-  Future<void> cancelPositionTracking() async {
-    await _positionTrackingSub?.cancel();
-    _positionTrackingSub = null;
-  }
-
   /// The widget that actually shows the picture — real decoded frames in
   /// production, nothing a fake needs to render for a test to drive the
   /// keymap or assert on the commands above.
@@ -116,9 +107,20 @@ abstract class VideoPlayback {
 
   /// Releases the underlying player. Idempotent: safe to call on something
   /// already disposed, since [VideoPlaybackFactory] callers do this both on
-  /// moving off a video and on the widget's own disposal. Implementers must
-  /// call [cancelPositionTracking] as part of this.
-  Future<void> dispose();
+  /// moving off a video and on the widget's own disposal. Cancels
+  /// [seekRelative]'s tracking itself, so implementers only need
+  /// [disposeImpl] for their own resources — there's no separate step to
+  /// remember.
+  Future<void> dispose() async {
+    await _positionTrackingSub?.cancel();
+    _positionTrackingSub = null;
+    await disposeImpl();
+  }
+
+  /// Implementers release their own resources here, not by overriding
+  /// [dispose] itself — see [dispose]'s own doc.
+  @protected
+  Future<void> disposeImpl();
 }
 
 /// Builds a fresh [VideoPlayback] — one per Asset landed on, never reused

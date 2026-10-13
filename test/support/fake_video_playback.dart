@@ -91,8 +91,7 @@ class FakeVideoPlayback extends VideoPlayback {
   );
 
   @override
-  Future<void> dispose() async {
-    await cancelPositionTracking();
+  Future<void> disposeImpl() async {
     disposed = true;
     await _positionController.close();
     await _durationController.close();

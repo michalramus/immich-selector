@@ -73,8 +73,5 @@ class MediaKitVideoPlayback extends VideoPlayback {
   Widget buildOutput() => Video(controller: _controller, controls: null);
 
   @override
-  Future<void> dispose() async {
-    await cancelPositionTracking();
-    await _player.dispose();
-  }
+  Future<void> disposeImpl() => _player.dispose();
 }
