@@ -14,6 +14,7 @@ import 'package:immich_selector/features/review/video_playback.dart';
 import 'package:immich_selector/features/review/video_providers.dart';
 import 'package:immich_selector/features/sources/album.dart';
 import 'package:immich_selector/features/sources/source.dart';
+import 'package:immich_selector/features/sources/timeline_query.dart';
 
 import '../../support/fake_keychain.dart';
 import '../../support/fake_transport.dart';
@@ -288,6 +289,142 @@ void main() {
     expect(find.text('Canon EOS R5'), findsOne);
 
     await unmount(tester);
+  });
+
+  group('Asset info panel (#10)', () {
+    testWidgets('I opens it; I again closes it', (tester) async {
+      final container = await buildContainer();
+      final album = stubAlbum(1);
+      transport.stubJson('/assets/asset-0', {
+        'originalPath': '/photos/asset-0.jpg',
+        'width': 100,
+        'height': 100,
+      });
+      transport.stubJson('/albums', <Object?>[]);
+
+      await pumpReviewScreen(tester, container, album);
+      expect(find.byKey(const Key('asset-info-panel')), findsNothing);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('asset-info-panel')), findsOne);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('asset-info-panel')), findsNothing);
+
+      await unmount(tester);
+    });
+
+    testWidgets(
+      'shows full EXIF, GPS, file size, original path and people',
+      (tester) async {
+        final container = await buildContainer();
+        final album = stubAlbum(1);
+        transport.stubJson('/assets/asset-0', {
+          'originalPath': '/photos/2024/asset-0.jpg',
+          'width': 4032,
+          'height': 3024,
+          'people': [
+            {'id': 'person-1', 'name': 'Alex'},
+          ],
+          'exifInfo': {
+            'fileSizeInByte': 2097152,
+            'iso': 200,
+            'fNumber': 1.8,
+            'exposureTime': '1/250',
+            'lensModel': 'RF35mm F1.8',
+            'latitude': 51.5,
+            'longitude': -0.12,
+            'city': 'London',
+            'country': 'United Kingdom',
+          },
+        });
+        transport.stubJson('/albums', <Object?>[]);
+
+        await pumpReviewScreen(tester, container, album);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
+        await tester.pumpAndSettle();
+
+        expect(find.text('4032 × 3024'), findsOne);
+        expect(find.text('200'), findsOne);
+        expect(find.text('f/1.8'), findsOne);
+        expect(find.text('1/250'), findsOne);
+        expect(find.text('RF35mm F1.8'), findsOne);
+        expect(find.text('2.0 MB'), findsOne);
+        expect(find.text('/photos/2024/asset-0.jpg'), findsOne);
+        expect(find.text('51.50000, -0.12000'), findsOne);
+        expect(find.text('London, United Kingdom'), findsOne);
+        expect(find.text('Alex'), findsOne);
+        expect(find.text('Not in any Album'), findsOne);
+
+        await unmount(tester);
+      },
+    );
+
+    testWidgets('shows the Album(s) the Asset belongs to', (tester) async {
+      final container = await buildContainer();
+      final album = stubAlbum(1);
+      transport.stubJson('/assets/asset-0', {
+        'originalPath': '/photos/asset-0.jpg',
+        'width': 100,
+        'height': 100,
+      });
+      transport.stubJson('/albums', [
+        {
+          'id': 'album-other',
+          'albumName': 'Family holiday',
+          'assetCount': 10,
+          'createdAt': '2024-01-01T00:00:00.000Z',
+          'updatedAt': '2024-01-01T00:00:00.000Z',
+          'albumUsers': [
+            {'user': michalUser, 'role': 'editor'},
+          ],
+          'shared': false,
+        },
+      ]);
+
+      await pumpReviewScreen(tester, container, album);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Family holiday'), findsOne);
+      expect(find.text('Not in any Album'), findsNothing);
+
+      await unmount(tester);
+    });
+
+    testWidgets('available for a Timeline Query Source too', (tester) async {
+      final container = await buildContainer();
+      stubSearch([assetJson(0)]);
+      transport.stubJson('/assets/asset-0', {
+        'originalPath': '/photos/asset-0.jpg',
+        'width': 200,
+        'height': 150,
+      });
+      transport.stubJson('/albums', <Object?>[]);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: ReviewScreen(
+              source: TimelineQuerySource(
+                TimelineQuery(accountIds: const ['user-michal']),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
+      await tester.pumpAndSettle();
+
+      expect(find.text('200 × 150'), findsOne);
+
+      await unmount(tester);
+    });
   });
 
   testWidgets('→ advances to the next entry, ← moves back', (tester) async {

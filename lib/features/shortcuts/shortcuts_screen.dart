@@ -29,6 +29,7 @@ const shortcutGroups = [
     ShortcutEntry('→ / ←', 'Move to the next / previous Asset'),
     ShortcutEntry('G', 'Toggle between the viewer and the grid'),
     ShortcutEntry('N', 'Jump to the next Unreviewed Asset'),
+    ShortcutEntry('I', 'Toggle the Asset info panel'),
   ]),
   ShortcutGroup('Selection', [
     ShortcutEntry('Shift + → / ←', 'Extend the selection by one Asset'),

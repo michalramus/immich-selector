@@ -5,9 +5,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/date_format.dart';
+import '../../core/immich/album.dart';
+import '../../core/immich/asset_detail.dart';
 import '../../core/immich/immich_asset.dart';
 import '../sources/album.dart';
 import '../sources/source.dart';
+import 'asset_detail_providers.dart';
 import 'grid_geometry.dart';
 import 'image_providers.dart';
 import 'marks_providers.dart';
@@ -153,11 +156,17 @@ class _ReviewShell extends ConsumerStatefulWidget {
 class _ReviewShellState extends ConsumerState<_ReviewShell> {
   ReviewViewMode _mode = ReviewViewMode.viewer;
 
+  /// Whether the fuller Asset info panel (#10) is docked on the right -
+  /// closed by default so it never shrinks the viewer uninvited.
+  bool _showInfoPanel = false;
+
   void _toggleMode() => setState(() {
     _mode = _mode == ReviewViewMode.viewer
         ? ReviewViewMode.grid
         : ReviewViewMode.viewer;
   });
+
+  void _toggleInfoPanel() => setState(() => _showInfoPanel = !_showInfoPanel);
 
   @override
   Widget build(BuildContext context) {
@@ -188,26 +197,40 @@ class _ReviewShellState extends ConsumerState<_ReviewShell> {
         LogicalKeySet(LogicalKeyboardKey.meta, LogicalKeyboardKey.keyA):
             notifier.selectAll,
         LogicalKeySet(LogicalKeyboardKey.keyG): _toggleMode,
+        LogicalKeySet(LogicalKeyboardKey.keyI): _toggleInfoPanel,
       },
       // No Focus here: CallbackShortcuts dispatches by walking UP from
       // whichever node actually holds focus, so the autofocus Focus must sit
       // *below* this (and below _ReviewBody's own zoom CallbackShortcuts)
       // for both to be real ancestors of it — see _ReviewBody/_ReviewGrid,
       // each of which owns its own autofocus Focus for exactly that reason.
-      child: Column(
+      child: Row(
         children: [
           Expanded(
-            child: switch (_mode) {
-              ReviewViewMode.viewer => _ReviewBody(source: source, state: state),
-              ReviewViewMode.grid => _ReviewGrid(source: source, state: state),
-            },
+            child: Column(
+              children: [
+                Expanded(
+                  child: switch (_mode) {
+                    ReviewViewMode.viewer => _ReviewBody(
+                      source: source,
+                      state: state,
+                    ),
+                    ReviewViewMode.grid => _ReviewGrid(source: source, state: state),
+                  },
+                ),
+                // Wrap, not Row: the info panel (#10) can narrow this bar's
+                // available width enough that a Row would overflow rather
+                // than show both counts in full.
+                Wrap(
+                  children: [
+                    _CountsBar(counts: counts),
+                    _SelectionBar(count: state.selectedIndices.length),
+                  ],
+                ),
+              ],
+            ),
           ),
-          Row(
-            children: [
-              _CountsBar(counts: counts),
-              _SelectionBar(count: state.selectedIndices.length),
-            ],
-          ),
+          if (_showInfoPanel) _AssetInfoPanel(entry: state.current),
         ],
       ),
     );
@@ -811,6 +834,166 @@ class _Metadata extends StatelessWidget {
       child: Wrap(spacing: 16, children: pieces.map(Text.new).toList()),
     );
   }
+}
+
+/// The fuller per-Asset info panel (#10): full EXIF, GPS/location, file size
+/// and original path, recognised people and Album membership - everything
+/// [_Metadata] doesn't already show at a glance. Toggled with `I`, docked on
+/// the right of the viewer/grid regardless of which [ReviewViewMode] is on
+/// screen, since "the current Asset" means the same thing in either.
+class _AssetInfoPanel extends ConsumerWidget {
+  const _AssetInfoPanel({required this.entry});
+
+  final ReviewEntry entry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final detailAsync = ref.watch(
+      assetDetailProvider(entry.viewingAccountId, entry.assetId),
+    );
+    final albumsAsync = ref.watch(
+      assetAlbumsProvider(entry.viewingAccountId, entry.assetId),
+    );
+
+    return Container(
+      key: const Key('asset-info-panel'),
+      width: 320,
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        border: Border(
+          left: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+        ),
+      ),
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text('Info', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 16),
+          switch (detailAsync) {
+            AsyncError() => const Text(
+              'Could not load full details.',
+              key: Key('asset-info-error'),
+            ),
+            AsyncData(:final value) => _DetailSections(detail: value),
+            _ => const Center(child: CircularProgressIndicator()),
+          },
+          const Divider(height: 32),
+          Text('Albums', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 8),
+          switch (albumsAsync) {
+            AsyncError() => const Text(
+              'Could not load Albums.',
+              key: Key('asset-info-albums-error'),
+            ),
+            AsyncData(:final value) => _AlbumList(albums: value),
+            _ => const LinearProgressIndicator(),
+          },
+        ],
+      ),
+    );
+  }
+}
+
+/// One `label: value` line in the info panel - null values are the caller's
+/// concern to filter out before building this.
+class _InfoRow extends StatelessWidget {
+  const _InfoRow(this.label, this.value);
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 2),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 100,
+          child: Text(label, style: Theme.of(context).textTheme.bodySmall),
+        ),
+        Expanded(child: Text(value)),
+      ],
+    ),
+  );
+}
+
+/// [ImmichAssetDetail]'s fields, laid out as the rows the issue's acceptance
+/// criteria ask for: dimensions, ISO/aperture/shutter/lens, GPS/location,
+/// file size and original path, and recognised people.
+class _DetailSections extends StatelessWidget {
+  const _DetailSections({required this.detail});
+
+  final ImmichAssetDetail detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final dimensions = detail.width != null && detail.height != null
+        ? '${detail.width} × ${detail.height}'
+        : null;
+    final aperture = detail.fNumber != null
+        ? 'f/${detail.fNumber!.toStringAsFixed(1)}'
+        : null;
+    final focalLength = detail.focalLength != null
+        ? '${detail.focalLength!.toStringAsFixed(0)} mm'
+        : null;
+    final gps = detail.hasGps
+        ? '${detail.latitude!.toStringAsFixed(5)}, ${detail.longitude!.toStringAsFixed(5)}'
+        : null;
+
+    return Column(
+      key: const Key('asset-info-details'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (dimensions != null) _InfoRow('Dimensions', dimensions),
+        if (detail.iso != null) _InfoRow('ISO', '${detail.iso}'),
+        if (aperture != null) _InfoRow('Aperture', aperture),
+        if (detail.exposureTime != null)
+          _InfoRow('Shutter speed', detail.exposureTime!),
+        if (focalLength != null) _InfoRow('Focal length', focalLength),
+        if (detail.lensModel != null) _InfoRow('Lens', detail.lensModel!),
+        if (detail.fileSizeInByte != null)
+          _InfoRow('File size', _formatBytes(detail.fileSizeInByte!)),
+        _InfoRow('Original path', detail.originalPath),
+        if (gps != null) _InfoRow('GPS', gps),
+        if (detail.locationLabel != null)
+          _InfoRow('Location', detail.locationLabel!),
+        _InfoRow(
+          'People',
+          detail.people.isEmpty ? 'None recognised' : detail.people.join(', '),
+        ),
+      ],
+    );
+  }
+}
+
+class _AlbumList extends StatelessWidget {
+  const _AlbumList({required this.albums});
+
+  final List<ImmichAlbumSummary> albums;
+
+  @override
+  Widget build(BuildContext context) => albums.isEmpty
+      ? const Text('Not in any Album', key: Key('asset-info-no-albums'))
+      : Column(
+          key: const Key('asset-info-albums'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [for (final album in albums) Text(album.name)],
+        );
+}
+
+/// `"1.2 MB"` etc, binary (1024-based) units - matching how Immich's own web
+/// Info panel shows file size.
+String _formatBytes(int bytes) {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  var value = bytes.toDouble();
+  var unitIndex = 0;
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024;
+    unitIndex++;
+  }
+  final formatted = unitIndex == 0 ? value.toStringAsFixed(0) : value.toStringAsFixed(1);
+  return '$formatted ${units[unitIndex]}';
 }
 
 class _Filmstrip extends ConsumerStatefulWidget {
