@@ -82,7 +82,7 @@ class SourcesService {
 
       final owners = contributorCounts == null || contributorCounts.isEmpty
           ? [
-              AlbumOwner(
+              Owner(
                 id: summary.ownerId,
                 displayName: displayName(summary.ownerId),
                 assetCount: summary.assetCount,
@@ -92,7 +92,7 @@ class SourcesService {
           : _ownerFirst(
               contributorCounts
                   .map(
-                    (count) => AlbumOwner(
+                    (count) => Owner(
                       id: count.userId,
                       displayName: displayName(count.userId),
                       assetCount: count.assetCount,
@@ -129,6 +129,10 @@ class SourcesService {
   /// — ignoring its items and cursor, only `total` is wanted — the same way
   /// a Review Session itself will when it actually runs the query. Shown
   /// before a Session starts so an unmanageable filter can be tightened.
+  ///
+  /// One Account's search failing (a revoked key, a transient server error)
+  /// never hides the others' counts — this is a preview, not the Session
+  /// itself, so a partial answer beats no answer.
   Future<Map<String, int>> previewTimelineQuery(TimelineQuery query) async {
     if (query.accountIds.isEmpty) return {};
 
@@ -140,11 +144,15 @@ class SourcesService {
     for (final accountId in query.accountIds) {
       final apiKey = await _accounts.apiKeyFor(accountId);
       if (apiKey == null) continue;
-      final page = await client.searchAssets(
-        apiKey: apiKey,
-        filter: query.toFilter(),
-      );
-      totals[accountId] = page.total;
+      try {
+        final page = await client.searchAssets(
+          apiKey: apiKey,
+          filter: query.toFilter(),
+        );
+        totals[accountId] = page.total;
+      } on Exception {
+        continue;
+      }
     }
     return totals;
   }
@@ -153,7 +161,7 @@ class SourcesService {
 /// `contributorCounts` carries no ordering guarantee, but [Album.owners]
 /// documents "owner first" — the owner-grouping in `album_sort.dart` relies
 /// on it. Moves [ownerId]'s entry to the front, leaving the rest in place.
-List<AlbumOwner> _ownerFirst(List<AlbumOwner> owners, String ownerId) {
+List<Owner> _ownerFirst(List<Owner> owners, String ownerId) {
   final index = owners.indexWhere((owner) => owner.id == ownerId);
   if (index <= 0) return owners;
   final owner = owners.removeAt(index);

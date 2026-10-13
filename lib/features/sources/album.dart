@@ -1,10 +1,12 @@
-/// One contributor to an Album: an Owner and how many Assets they gave it.
+/// One Owner badge on a Review Set: who contributed Assets and how many.
+/// Shared by both Sources — an Album's contributors and a Timeline Query's
+/// included Accounts alike.
 ///
-/// `hasAccount` is what drives the locked-Owner warning — an Album the
+/// `hasAccount` is what drives the locked-Owner warning — a Source the
 /// Reviewer can see but cannot fully clear out, because this app holds no key
 /// for one of its contributors.
-class AlbumOwner {
-  const AlbumOwner({
+class Owner {
+  const Owner({
     required this.id,
     required this.displayName,
     required this.assetCount,
@@ -20,7 +22,7 @@ class AlbumOwner {
 
   @override
   bool operator ==(Object other) =>
-      other is AlbumOwner &&
+      other is Owner &&
       other.id == id &&
       other.displayName == displayName &&
       other.assetCount == assetCount &&
@@ -30,7 +32,7 @@ class AlbumOwner {
   int get hashCode => Object.hash(id, displayName, assetCount, hasAccount);
 
   @override
-  String toString() => 'AlbumOwner($displayName: $assetCount)';
+  String toString() => 'Owner($displayName: $assetCount)';
 }
 
 /// An Immich Album as this app's Album browser shows it: metadata and a
@@ -76,7 +78,7 @@ class Album {
   final String viewingAccountId;
 
   /// Every contributing Owner, owner first.
-  final List<AlbumOwner> owners;
+  final List<Owner> owners;
 
   /// Whether this Album holds an Asset from an Owner with no configured
   /// Account — the Reviewer needs to know this before spending an hour

@@ -5,6 +5,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../core/cache/cache_providers.dart';
 import '../../core/immich/immich_asset.dart';
 import '../../core/immich/immich_client.dart';
+import '../../core/immich/search.dart';
 import '../../core/immich/stack.dart';
 import '../accounts/accounts_providers.dart';
 import '../sources/album.dart';
@@ -46,7 +47,7 @@ class ReviewSessionState {
 
   final ReviewSet reviewSet;
   final int currentIndex;
-  final List<AlbumOwner> owners;
+  final List<Owner> owners;
   final ReviewDirection? lastDirection;
 
   /// The Assets selected together with the current position (#5) — shared by
@@ -70,7 +71,7 @@ class ReviewSessionState {
 
   /// The Owner badge for [ownerId], or null if genuinely unknown — should
   /// never happen for an Asset drawn from this Session's own Album.
-  AlbumOwner? ownerOf(String ownerId) {
+  Owner? ownerOf(String ownerId) {
     for (final owner in owners) {
       if (owner.id == ownerId) return owner;
     }
@@ -194,14 +195,43 @@ class ReviewSession extends _$ReviewSession {
     }
     _client = ref.watch(immichClientFactoryProvider)(Uri.parse(serverUrl));
 
+    // Every configured Account's key, not just the ones a Source actually
+    // searches with: a Stack can hold a member owned by an Account that's
+    // configured in this app but wasn't included in a Timeline Query, and
+    // fetching that member still needs its own Account's key, same as any
+    // other Asset only its Owner can read.
+    final allKnownAccounts = await accounts.accounts();
+    final apiKeyByAccountId = <String, String>{};
+    for (final account in allKnownAccounts) {
+      final apiKey = await accounts.apiKeyFor(account.id);
+      if (apiKey != null) apiKeyByAccountId[account.id] = apiKey;
+    }
+    _apiKeyByAccountId = apiKeyByAccountId;
+
+    String apiKeyFor(String accountId) {
+      final apiKey = _apiKeyByAccountId[accountId];
+      if (apiKey == null) {
+        // Every Asset a Review Set ever shows is sourced from either an
+        // Album's viewing Account (which can see the whole shared Album
+        // regardless of who uploaded what) or a Timeline Query search run
+        // under its own Owner's key — both cases name an Account this app
+        // holds a key for, so reaching this means that invariant broke
+        // upstream.
+        throw StateError(
+          'Account $accountId has no usable key to read "${source.title}" with.',
+        );
+      }
+      return apiKey;
+    }
+
     final List<ImmichAsset> assets;
-    final List<AlbumOwner> owners;
+    final List<Owner> owners;
     final String Function(ImmichAsset asset) viewingAccountIdFor;
     final Future<ImmichStack> Function(ImmichAsset asset) fetchStackFor;
 
     switch (source) {
       case AlbumSource(album: final album):
-        final apiKey = await accounts.apiKeyFor(album.viewingAccountId);
+        final apiKey = apiKeyByAccountId[album.viewingAccountId];
         if (apiKey == null) {
           // SourcesService never hands out an Album without a usable viewing
           // Account, so reaching this means that invariant broke upstream.
@@ -209,79 +239,63 @@ class ReviewSession extends _$ReviewSession {
             'Album ${album.id} has no usable viewing Account to read it with.',
           );
         }
-        _apiKeyByAccountId = {album.viewingAccountId: apiKey};
 
-        final collected = <ImmichAsset>[];
-        String? cursor;
-        do {
-          final page = await _client.searchAlbumAssets(
+        final (collected, _) = await _fetchAll(
+          accounts: [(album.viewingAccountId, apiKey)],
+          fetchPage: (apiKey, cursor) => _client.searchAlbumAssets(
             apiKey: apiKey,
             albumId: album.id,
             cursor: cursor,
-          );
-          collected.addAll(page.assets);
-          cursor = page.nextCursor;
-        } while (cursor != null);
+          ),
+        );
 
         assets = collected;
         owners = album.owners;
         viewingAccountIdFor = (_) => album.viewingAccountId;
         fetchStackFor = (asset) => _client.stack(
-          apiKey: _apiKeyByAccountId[album.viewingAccountId]!,
+          apiKey: apiKeyFor(album.viewingAccountId),
           stackId: asset.stackId!,
         );
 
       case TimelineQuerySource(query: final query):
-        final knownAccounts = await accounts.accounts();
-        final accountById = {
-          for (final account in knownAccounts) account.id: account,
+        final knownAccounts = {
+          for (final account in allKnownAccounts) account.id: account,
         };
 
-        final apiKeyByAccountId = <String, String>{};
-        for (final accountId in query.accountIds) {
-          final apiKey = await accounts.apiKeyFor(accountId);
-          if (apiKey != null) apiKeyByAccountId[accountId] = apiKey;
-        }
-        _apiKeyByAccountId = apiKeyByAccountId;
-
-        final filter = query.toFilter();
-        final collected = <ImmichAsset>[];
-        final builtOwners = <AlbumOwner>[];
-        for (final MapEntry(key: accountId, value: apiKey)
-            in apiKeyByAccountId.entries) {
-          var total = 0;
-          String? cursor;
-          do {
-            final page = await _client.searchAssets(
-              apiKey: apiKey,
-              filter: filter,
-              cursor: cursor,
-            );
-            total = page.total;
-            collected.addAll(page.assets);
-            cursor = page.nextCursor;
-          } while (cursor != null);
-
-          builtOwners.add(
-            AlbumOwner(
-              id: accountId,
-              displayName: accountById[accountId]?.displayName ?? accountId,
-              assetCount: total,
-              hasAccount: true,
-            ),
+        final includedAccounts = [
+          for (final accountId in query.accountIds)
+            if (apiKeyByAccountId[accountId] case final apiKey?)
+              (accountId, apiKey),
+        ];
+        if (query.accountIds.isNotEmpty && includedAccounts.isEmpty) {
+          throw StateError(
+            'None of "${source.title}"\'s included Accounts has a usable key.',
           );
         }
 
+        final filter = query.toFilter();
+        final (collected, totals) = await _fetchAll(
+          accounts: includedAccounts,
+          fetchPage: (apiKey, cursor) =>
+              _client.searchAssets(apiKey: apiKey, filter: filter, cursor: cursor),
+        );
+
         assets = collected;
-        owners = builtOwners;
+        owners = [
+          for (final MapEntry(key: accountId, value: total) in totals.entries)
+            Owner(
+              id: accountId,
+              displayName: knownAccounts[accountId]?.displayName ?? accountId,
+              assetCount: total,
+              hasAccount: true,
+            ),
+        ];
         // Every Asset a given Account's search returns is that Account's
         // own — Immich search never returns anyone else's — so the owner id
         // already names the right key to fetch it with.
         viewingAccountIdFor = (asset) => asset.ownerId;
-        fetchStackFor = (asset) => _client.stack(
-          apiKey: _apiKeyByAccountId[asset.ownerId]!,
-          stackId: asset.stackId!,
-        );
+        fetchStackFor = (asset) =>
+            _client.stack(apiKey: apiKeyFor(asset.ownerId), stackId: asset.stackId!);
     }
 
     _dwell = DwellTracker(
@@ -515,4 +529,41 @@ class ReviewSession extends _$ReviewSession {
     }
     await Future.wait(fetches);
   }
+}
+
+/// Pages every `(accountId, apiKey)` pair in [accounts] to exhaustion via
+/// [fetchPage] — concurrently, since one Account's pages never depend on
+/// another's — and returns every Asset collected plus each Account's
+/// first-page match total. Shared by the Album branch (a single-entry list)
+/// and the Timeline Query branch (one entry per included Account) of
+/// [ReviewSession.build], which otherwise differed only in which search
+/// method they called.
+Future<(List<ImmichAsset>, Map<String, int>)> _fetchAll({
+  required List<(String accountId, String apiKey)> accounts,
+  required Future<ImmichSearchPage> Function(String apiKey, String? cursor)
+  fetchPage,
+}) async {
+  final perAccount = await Future.wait(
+    accounts.map((entry) async {
+      final (accountId, apiKey) = entry;
+      final collected = <ImmichAsset>[];
+      var total = 0;
+      String? cursor;
+      do {
+        final page = await fetchPage(apiKey, cursor);
+        total = page.total;
+        collected.addAll(page.assets);
+        cursor = page.nextCursor;
+      } while (cursor != null);
+      return (accountId, collected, total);
+    }),
+  );
+
+  final assets = <ImmichAsset>[];
+  final totals = <String, int>{};
+  for (final (accountId, collected, total) in perAccount) {
+    assets.addAll(collected);
+    totals[accountId] = total;
+  }
+  return (assets, totals);
 }

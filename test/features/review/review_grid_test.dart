@@ -103,7 +103,7 @@ void main() {
     'name': 'Michal',
     'email': 'michal@example.com',
   };
-  const owner = AlbumOwner(
+  const owner = Owner(
     id: 'user-michal',
     displayName: 'Michal',
     assetCount: 0,

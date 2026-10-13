@@ -30,7 +30,7 @@ void main() {
     'name': 'Michal',
     'email': 'michal@example.com',
   };
-  const owner = AlbumOwner(
+  const owner = Owner(
     id: 'user-michal',
     displayName: 'Michal',
     assetCount: 0,
@@ -781,6 +781,64 @@ void main() {
           (r) => r.path == '/stacks/stack-1',
         );
         expect(stackRequest.headers['x-api-key'], 'secret');
+      },
+    );
+
+    test(
+      'a Stack member owned by a configured but not-included Account still '
+      "resolves, using its own Account's key",
+      () async {
+        transport.stubJson('/users/me', partnerUser);
+        await container.read(accountsServiceProvider).addAccount(
+          'secret-partner',
+        );
+
+        // Only user-michal is included in the query, but the Stack this
+        // search turns up has a member owned by user-partner — configured in
+        // this app, just not part of this particular Timeline Query.
+        transport.stubJson(
+          '/search/metadata',
+          searchPage([
+            {
+              ...timelineAssetJson('user-michal', 0, DateTime(2024, 1, 1)),
+              'stack': {'id': 'stack-1'},
+            },
+          ]),
+        );
+        transport.stubJson('/stacks/stack-1', {
+          'id': 'stack-1',
+          'primaryAssetId': 'user-michal-asset-0',
+          'assets': [
+            timelineAssetJson('user-michal', 0, DateTime(2024, 1, 1)),
+            timelineAssetJson('user-partner', 1, DateTime(2024, 1, 1)),
+          ],
+        });
+
+        final query = TimelineQuery.year(2024, accountIds: ['user-michal']);
+        final state = await container.read(
+          reviewSessionProvider(TimelineQuerySource(query)).future,
+        );
+
+        expect(state.reviewSet.length, 2);
+        final partnerEntry = state.reviewSet.entries.singleWhere(
+          (e) => e.assetId == 'user-partner-asset-1',
+        );
+        expect(partnerEntry.viewingAccountId, 'user-partner');
+      },
+    );
+
+    test(
+      'throws when none of the included Accounts has a usable key',
+      () async {
+        final query = TimelineQuery.year(
+          2024,
+          accountIds: ['user-never-configured'],
+        );
+
+        await expectLater(
+          container.read(reviewSessionProvider(TimelineQuerySource(query)).future),
+          throwsStateError,
+        );
       },
     );
   });

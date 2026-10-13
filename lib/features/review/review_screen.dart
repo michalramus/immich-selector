@@ -789,14 +789,14 @@ class _Metadata extends StatelessWidget {
   /// Null should never happen for an Asset drawn from this Session's own
   /// Source — falling back to the raw id keeps that an inert edge case
   /// rather than a crash if it ever did.
-  final AlbumOwner? owner;
+  final Owner? owner;
 
   @override
   Widget build(BuildContext context) {
     final ownerLabel = switch (owner) {
       null => entry.ownerId,
-      AlbumOwner(hasAccount: true, :final displayName) => displayName,
-      AlbumOwner(:final displayName) => '$displayName (no Account)',
+      Owner(hasAccount: true, :final displayName) => displayName,
+      Owner(:final displayName) => '$displayName (no Account)',
     };
 
     final pieces = [

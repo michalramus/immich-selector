@@ -119,13 +119,13 @@ void main() {
       expect(album.viewingAccountId, 'user-michal');
       expect(album.hasLockedOwner, isFalse);
       expect(album.owners, [
-        const AlbumOwner(
+        const Owner(
           id: 'user-michal',
           displayName: 'Michal',
           assetCount: 3,
           hasAccount: true,
         ),
-        const AlbumOwner(
+        const Owner(
           id: 'user-partner',
           displayName: 'Partner',
           assetCount: 2,
@@ -169,7 +169,7 @@ void main() {
       final album = albums.single;
       expect(album.viewingAccountId, 'user-partner');
       expect(album.owners, [
-        const AlbumOwner(
+        const Owner(
           id: 'user-partner',
           displayName: 'Partner',
           assetCount: 10,
@@ -217,13 +217,13 @@ void main() {
 
     expect(album.hasLockedOwner, isTrue);
     expect(album.owners, [
-      const AlbumOwner(
+      const Owner(
         id: 'user-michal',
         displayName: 'Me',
         assetCount: 4,
         hasAccount: true,
       ),
-      const AlbumOwner(
+      const Owner(
         id: 'user-locked',
         displayName: 'Family Member',
         assetCount: 6,
@@ -349,6 +349,36 @@ void main() {
         hasLength(1),
       );
     });
+
+    test(
+      "one Account's search failing never hides the other's total",
+      () async {
+        await addMichal();
+        await addPartner();
+        // Michal (included first) gets back a reply this app cannot read -
+        // `ImmichSearchPage.fromJson` throws, which `searchAssets` surfaces
+        // as `UnexpectedResponse`. Partner's later call still succeeds.
+        transport.stubJsonSequence('/search/metadata', [
+          {'assets': 'not an object'},
+          searchTotalJson(20),
+        ]);
+
+        final result = await service.previewTimelineQuery(
+          TimelineQuery.year(
+            2020,
+            accountIds: const ['user-michal', 'user-partner'],
+          ),
+        );
+
+        expect(
+          result,
+          {'user-partner': 20},
+          reason:
+              "Michal's broken reply is skipped, not rejecting the whole "
+              "Future - Partner's total still comes through",
+        );
+      },
+    );
   });
 
   test(
@@ -373,7 +403,7 @@ void main() {
       final album = (await service.listAlbums()).single;
 
       expect(album.owners, [
-        const AlbumOwner(
+        const Owner(
           id: 'user-michal',
           displayName: 'Michal',
           assetCount: 7,

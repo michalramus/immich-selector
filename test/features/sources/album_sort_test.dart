@@ -22,7 +22,7 @@ Album _album({
   endDate: endDate,
   viewingAccountId: ownerId,
   owners: [
-    AlbumOwner(
+    Owner(
       id: ownerId,
       displayName: ownerName,
       assetCount: assetCount,
