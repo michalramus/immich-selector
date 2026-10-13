@@ -1,0 +1,58 @@
+# A throwaway Immich instance for this repo's opt-in Execute integration
+# test (`test/integration/execute_integration_test.dart`) - never a real
+# deployment, never pointed at a real library.
+#
+# Up:   docker compose -f docker-compose.test.yml up -d
+# Then: RUN_IMMICH_INTEGRATION_TESTS=1 fvm flutter test test/integration
+# Down: docker compose -f docker-compose.test.yml down -v
+#
+# `down -v` wipes every volume this stack owns and nothing else - they're
+# all scoped under this file's own Compose project name below, so this
+# never touches a real Immich a developer also happens to run.
+#
+# The server port (2285, not Immich's usual 2283) is what
+# `execute_integration_test.dart` hardcodes - keep the two in sync if you
+# ever change it here.
+#
+# Pin IMMICH_VERSION to a tag satisfying ImmichClient.minimumServerVersion
+# (lib/core/immich/server_version.dart) when you bump it - this app refuses
+# to talk to anything older.
+
+name: immich-selector-test
+
+services:
+  immich-server:
+    image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-release}
+    ports:
+      - '2285:2283'
+    environment:
+      DB_HOSTNAME: database
+      DB_USERNAME: postgres
+      DB_PASSWORD: throwaway-test-password
+      DB_DATABASE_NAME: immich
+      REDIS_HOSTNAME: redis
+    volumes:
+      - test-upload:/data
+    depends_on:
+      - redis
+      - database
+    restart: 'no'
+
+  redis:
+    image: docker.io/valkey/valkey:9@sha256:418652cfb58ef879d4978c33553735d7147016032d5aefaa14c828e611eb9dfd
+    restart: 'no'
+
+  database:
+    image: ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0@sha256:bcf63357191b76a916ae5eb93464d65c07511da41e3bf7a8416db519b40b1c23
+    environment:
+      POSTGRES_PASSWORD: throwaway-test-password
+      POSTGRES_USER: postgres
+      POSTGRES_DB: immich
+      POSTGRES_INITDB_ARGS: '--data-checksums'
+    volumes:
+      - test-db:/var/lib/postgresql/data
+    restart: 'no'
+
+volumes:
+  test-upload:
+  test-db:
