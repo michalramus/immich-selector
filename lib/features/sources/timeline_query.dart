@@ -192,7 +192,7 @@ class TimelineQuery {
       other.hasPeople == hasPeople &&
       other.minFileSizeBytes == minFileSizeBytes &&
       other.favorite == favorite &&
-      _listEquals(other.accountIds, accountIds);
+      _sameAccounts(other.accountIds, accountIds);
 
   @override
   int get hashCode => Object.hash(
@@ -205,17 +205,21 @@ class TimelineQuery {
     hasPeople,
     minFileSizeBytes,
     favorite,
-    Object.hashAll(accountIds),
+    Object.hashAllUnordered(accountIds),
   );
 
   @override
   String toString() => 'TimelineQuery($title, accounts: $accountIds)';
 }
 
-bool _listEquals(List<Object?> a, List<Object?> b) {
-  if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) return false;
-  }
-  return true;
+/// Which Accounts a query covers is a set, not a sequence — the Query
+/// Builder derives [accountIds] from a `Set` of checkboxes, so two queries
+/// covering the same Accounts in a different order must still compare equal.
+bool _sameAccounts(List<String> a, List<String> b) {
+  final setA = a.toSet();
+  final setB = b.toSet();
+  return setA.length == a.length && // neither list holds a duplicate id
+      setB.length == b.length &&
+      setA.length == setB.length &&
+      setA.containsAll(setB);
 }

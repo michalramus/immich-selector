@@ -117,5 +117,32 @@ void main() {
 
       expect(a, isNot(b));
     });
+
+    test('accountIds in a different order is still equal', () {
+      // The Query Builder derives accountIds from a Set of checkboxes, so
+      // reselecting an Account can reorder it without changing which
+      // Accounts the query actually covers.
+      final a = TimelineQuery.year(
+        2020,
+        accountIds: const ['user-michal', 'user-partner'],
+      );
+      final b = TimelineQuery.year(
+        2020,
+        accountIds: const ['user-partner', 'user-michal'],
+      );
+
+      expect(a, b);
+      expect(a.hashCode, b.hashCode);
+    });
+
+    test('a different number of Accounts is unequal, even as a subset', () {
+      final a = TimelineQuery.year(
+        2020,
+        accountIds: const ['user-michal', 'user-partner'],
+      );
+      final b = TimelineQuery.year(2020, accountIds: const ['user-michal']);
+
+      expect(a, isNot(b));
+    });
   });
 }
