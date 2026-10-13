@@ -139,6 +139,38 @@ void main() {
       ]);
     });
 
+    test(
+      'descending: true reverses the whole stream, Stack members included',
+      () async {
+        final stack = ImmichStack(
+          id: 'stack-1',
+          primaryAssetId: 'burst-1',
+          assets: [
+            _asset('burst-1', capturedAt: '2020-06-15T10:00:00.000Z'),
+            _asset('burst-2', capturedAt: '2020-06-15T10:00:01.000Z'),
+          ],
+        );
+
+        final set = await buildReviewSet(
+          [
+            _asset('late', capturedAt: '2020-12-01T00:00:00.000Z'),
+            _asset('burst-1', stackId: 'stack-1'),
+            _asset('early', capturedAt: '2020-01-01T00:00:00.000Z'),
+          ],
+          fetchStack: (_) async => stack,
+          viewingAccountId: (_) => 'user-michal',
+          descending: true,
+        );
+
+        expect(set.entries.map((e) => e.assetId), [
+          'late',
+          'burst-2',
+          'burst-1',
+          'early',
+        ]);
+      },
+    );
+
     test('fetchStack concurrency never exceeds 8 at a time', () async {
       var inFlight = 0;
       var maxInFlight = 0;

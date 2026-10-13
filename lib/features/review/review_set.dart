@@ -64,8 +64,9 @@ class ReviewEntry {
 
 /// One culling pass's Assets, gathered from a single Source.
 ///
-/// Always chronological by capture time — `buildReviewSet` establishes that
-/// order once, so nothing downstream re-sorts it.
+/// Always chronological by capture time, ascending or descending as the
+/// Source asked for — `buildReviewSet` establishes that order once, so
+/// nothing downstream re-sorts it.
 class ReviewSet {
   const ReviewSet(this.entries);
 

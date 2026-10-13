@@ -13,11 +13,16 @@ const _stackExpansionConcurrency = 8;
 ///
 /// Expands every Stack via [fetchStack] so each member becomes its own entry
 /// (ADR-0005), drops every hidden live-photo motion part wherever it turns
-/// up — top-level or inside a Stack — and orders the result chronologically.
+/// up — top-level or inside a Stack — and orders the result chronologically
+/// by capture time, oldest first unless [descending] asks for newest first.
+/// One global sort, Stack members included — nothing is special-cased, so a
+/// reversed Review Set never shows a Stack's members out of step with the
+/// direction everything else reversed in.
 Future<ReviewSet> buildReviewSet(
   List<ImmichAsset> assets, {
   required Future<ImmichStack> Function(ImmichAsset asset) fetchStack,
   required String Function(ImmichAsset asset) viewingAccountId,
+  bool descending = false,
 }) async {
   final entries = <ReviewEntry>[];
   final livePhotoVideoIds = <String>{};
@@ -55,7 +60,11 @@ Future<ReviewSet> buildReviewSet(
   final reviewable = entries
       .where((entry) => !livePhotoVideoIds.contains(entry.assetId))
       .toList()
-    ..sort((a, b) => a.capturedAt.compareTo(b.capturedAt));
+    ..sort(
+      (a, b) => descending
+          ? b.capturedAt.compareTo(a.capturedAt)
+          : a.capturedAt.compareTo(b.capturedAt),
+    );
 
   return ReviewSet(reviewable);
 }

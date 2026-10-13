@@ -37,6 +37,7 @@ class TimelineQuery {
     this.hasPeople,
     this.minFileSizeBytes,
     this.favorite,
+    this.sortDescending = false,
   });
 
   /// Everything from [year] - [takenAtTo] is the exclusive start of the next
@@ -52,6 +53,7 @@ class TimelineQuery {
     bool? hasPeople,
     int? minFileSizeBytes,
     bool? favorite,
+    bool sortDescending = false,
   }) => TimelineQuery(
     accountIds: accountIds,
     takenAtFrom: DateTime(year),
@@ -63,6 +65,7 @@ class TimelineQuery {
     hasPeople: hasPeople,
     minFileSizeBytes: minFileSizeBytes,
     favorite: favorite,
+    sortDescending: sortDescending,
   );
 
   /// Everything from [year]/[month] - [takenAtTo] is the exclusive first day
@@ -79,6 +82,7 @@ class TimelineQuery {
     bool? hasPeople,
     int? minFileSizeBytes,
     bool? favorite,
+    bool sortDescending = false,
   }) => TimelineQuery(
     accountIds: accountIds,
     takenAtFrom: DateTime(year, month),
@@ -91,6 +95,7 @@ class TimelineQuery {
     hasPeople: hasPeople,
     minFileSizeBytes: minFileSizeBytes,
     favorite: favorite,
+    sortDescending: sortDescending,
   );
 
   /// Inclusive lower bound on capture time; null means open-ended.
@@ -127,8 +132,14 @@ class TimelineQuery {
   /// merged client-side (CONTEXT.md).
   final List<String> accountIds;
 
-  /// Every field this query asks Immich's search for, [accountIds] aside -
-  /// that one drives *which* searches run, not what each one asks for.
+  /// Newest-first instead of the default oldest-first. Purely how the
+  /// merged Review Set is ordered - not part of [toFilter], since it
+  /// changes nothing about what Immich is asked to match.
+  final bool sortDescending;
+
+  /// Every field this query asks Immich's search for, [accountIds] and
+  /// [sortDescending] aside - those drive *which* searches run and *how the
+  /// result is ordered*, not what each search itself asks for.
   ImmichAssetFilter toFilter() => ImmichAssetFilter(
     takenAtFrom: takenAtFrom,
     takenAtTo: takenAtTo,
@@ -192,6 +203,7 @@ class TimelineQuery {
       other.hasPeople == hasPeople &&
       other.minFileSizeBytes == minFileSizeBytes &&
       other.favorite == favorite &&
+      other.sortDescending == sortDescending &&
       _sameAccounts(other.accountIds, accountIds);
 
   @override
@@ -205,6 +217,7 @@ class TimelineQuery {
     hasPeople,
     minFileSizeBytes,
     favorite,
+    sortDescending,
     Object.hashAllUnordered(accountIds),
   );
 

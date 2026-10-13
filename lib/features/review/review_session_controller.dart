@@ -228,6 +228,7 @@ class ReviewSession extends _$ReviewSession {
     final List<Owner> owners;
     final String Function(ImmichAsset asset) viewingAccountIdFor;
     final Future<ImmichStack> Function(ImmichAsset asset) fetchStackFor;
+    bool descending = false;
 
     switch (source) {
       case AlbumSource(album: final album):
@@ -296,6 +297,7 @@ class ReviewSession extends _$ReviewSession {
         viewingAccountIdFor = (asset) => asset.ownerId;
         fetchStackFor = (asset) =>
             _client.stack(apiKey: apiKeyFor(asset.ownerId), stackId: asset.stackId!);
+        descending = query.sortDescending;
     }
 
     _dwell = DwellTracker(
@@ -309,6 +311,7 @@ class ReviewSession extends _$ReviewSession {
       assets,
       fetchStack: fetchStackFor,
       viewingAccountId: viewingAccountIdFor,
+      descending: descending,
     );
 
     if (!reviewSet.isEmpty) {

@@ -47,6 +47,7 @@ class _QueryBuilderScreenState extends ConsumerState<QueryBuilderScreen> {
   int _month = DateTime.now().month;
   DateTimeRange? _customRange;
 
+  bool _sortDescending = false;
   bool? _inAnyAlbum;
   AssetType? _mediaType;
   bool _includeArchived = false;
@@ -148,6 +149,7 @@ class _QueryBuilderScreenState extends ConsumerState<QueryBuilderScreen> {
       hasPeople: _hasPeople,
       minFileSizeBytes: _minFileSizeBytes,
       favorite: _favorite,
+      sortDescending: _sortDescending,
     );
   }
 
@@ -181,6 +183,19 @@ class _QueryBuilderScreenState extends ConsumerState<QueryBuilderScreen> {
           _dateModeControl(),
           const SizedBox(height: 8),
           _dateModeDetail(),
+          const SizedBox(height: 16),
+
+          _sectionLabel('Sort order'),
+          SegmentedButton<bool>(
+            key: const Key('query-sort-order'),
+            segments: const [
+              ButtonSegment(value: false, label: Text('Oldest first')),
+              ButtonSegment(value: true, label: Text('Newest first')),
+            ],
+            selected: {_sortDescending},
+            onSelectionChanged: (s) =>
+                setState(() => _sortDescending = s.first),
+          ),
           const SizedBox(height: 16),
 
           _sectionLabel('Album membership'),

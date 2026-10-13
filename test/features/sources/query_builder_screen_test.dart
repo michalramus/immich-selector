@@ -314,6 +314,46 @@ void main() {
     },
   );
 
+  testWidgets(
+    'choosing "Newest first" reviews the latest Asset first',
+    (tester) async {
+      final container = await setUpAccounts();
+      transport.stubJson(
+        '/search/metadata',
+        searchResponse(
+          total: 2,
+          items: [
+            {
+              'id': 'asset-old',
+              'ownerId': 'user-michal',
+              'originalFileName': 'old.jpg',
+              'fileCreatedAt': '2024-01-01T00:00:00.000Z',
+              'type': 'IMAGE',
+            },
+            {
+              'id': 'asset-new',
+              'ownerId': 'user-michal',
+              'originalFileName': 'new.jpg',
+              'fileCreatedAt': '2024-06-01T00:00:00.000Z',
+              'type': 'IMAGE',
+            },
+          ],
+        ),
+      );
+
+      await pumpBuilder(tester, container);
+      await tester.ensureVisible(find.text('Newest first'));
+      await tester.tap(find.text('Newest first'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('query-start-review')));
+      await tester.tap(find.byKey(const Key('query-start-review')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('new.jpg'), findsOne);
+      expect(find.text('old.jpg'), findsNothing);
+    },
+  );
+
   testWidgets('Start Review pushes the Review screen', (tester) async {
     final container = await setUpAccounts();
     transport.stubJson('/search/metadata', searchResponse(total: 0));

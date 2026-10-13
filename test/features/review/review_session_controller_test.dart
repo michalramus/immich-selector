@@ -782,6 +782,41 @@ void main() {
     );
 
     test(
+      'sortDescending reverses the merged Review Set, newest first',
+      () async {
+        transport.stubJson('/users/me', partnerUser);
+        await container.read(accountsServiceProvider).addAccount(
+          'secret-partner',
+        );
+
+        transport.stubJsonSequence('/search/metadata', [
+          searchPage([
+            timelineAssetJson('user-michal', 0, DateTime(2024, 6, 15)),
+          ]),
+          searchPage([
+            timelineAssetJson('user-partner', 0, DateTime(2024, 1, 1)),
+            timelineAssetJson('user-partner', 1, DateTime(2024, 12, 31)),
+          ]),
+        ]);
+
+        final query = TimelineQuery.year(
+          2024,
+          accountIds: ['user-michal', 'user-partner'],
+          sortDescending: true,
+        );
+        final state = await container.read(
+          reviewSessionProvider(TimelineQuerySource(query)).future,
+        );
+
+        expect(state.reviewSet.entries.map((e) => e.assetId), [
+          'user-partner-asset-1',
+          'user-michal-asset-0',
+          'user-partner-asset-0',
+        ]);
+      },
+    );
+
+    test(
       "a Stack on a Timeline Query entry is fetched with its owning Account's key",
       () async {
         transport.stubJson(

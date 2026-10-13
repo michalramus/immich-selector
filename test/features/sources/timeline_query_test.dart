@@ -69,6 +69,25 @@ void main() {
 
       expect(query.toFilter().toFilterJson(), const ImmichAssetFilter().toFilterJson());
     });
+
+    test('sortDescending never appears in the Immich filter', () {
+      final query = TimelineQuery.year(
+        2020,
+        accountIds: const ['user-michal'],
+        sortDescending: true,
+      );
+
+      expect(
+        query.toFilter().toFilterJson(),
+        TimelineQuery.year(
+          2020,
+          accountIds: const ['user-michal'],
+        ).toFilter().toFilterJson(),
+        reason:
+            'sort order only changes how the merged Review Set is ordered '
+            'client-side, never what is asked of Immich',
+      );
+    });
   });
 
   group('title', () {
@@ -141,6 +160,17 @@ void main() {
         accountIds: const ['user-michal', 'user-partner'],
       );
       final b = TimelineQuery.year(2020, accountIds: const ['user-michal']);
+
+      expect(a, isNot(b));
+    });
+
+    test('a difference in sortDescending makes them unequal', () {
+      final a = TimelineQuery.year(2020, accountIds: const ['user-michal']);
+      final b = TimelineQuery.year(
+        2020,
+        accountIds: const ['user-michal'],
+        sortDescending: true,
+      );
 
       expect(a, isNot(b));
     });
