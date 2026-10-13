@@ -17,6 +17,20 @@ const _monthNames = [
   'December',
 ];
 
+/// Unit a minimum-file-size filter is entered in, before conversion to the
+/// bytes [TimelineQuery.minFileSizeBytes] actually stores.
+enum SizeUnit { mb, gb }
+
+/// Parses [text] as a minimum file size in [unit] - null if [text] is empty,
+/// unparsable, or non-positive, the same "no minimum" case
+/// [TimelineQuery.minFileSizeBytes] treats as absent.
+int? parseFileSizeBytes(String text, SizeUnit unit) {
+  final value = num.tryParse(text.trim());
+  if (value == null || value <= 0) return null;
+  final bytesPerUnit = unit == SizeUnit.mb ? 1024 * 1024 : 1024 * 1024 * 1024;
+  return (value * bytesPerUnit).round();
+}
+
 /// A Timeline Query, the second Source: a filter over every included
 /// Account's Assets, gathered and merged into one chronological stream
 /// (CONTEXT.md).
@@ -88,6 +102,36 @@ class TimelineQuery {
     takenAtFrom: DateTime(year, month),
     // DateTime(year, 13) rolls over to January of year + 1 on its own.
     takenAtTo: DateTime(year, month + 1),
+    inAnyAlbum: inAnyAlbum,
+    mediaType: mediaType,
+    includeArchived: includeArchived,
+    unratedOnly: unratedOnly,
+    hasPeople: hasPeople,
+    minFileSizeBytes: minFileSizeBytes,
+    favorite: favorite,
+    sortDescending: sortDescending,
+  );
+
+  /// Everything from [start] to [end] inclusive - [takenAtTo] is the
+  /// exclusive day after [end], so a Reviewer picking a range that ends on a
+  /// given day still gets every Asset taken on that day, not just up to its
+  /// midnight.
+  factory TimelineQuery.range(
+    DateTime start,
+    DateTime end, {
+    required List<String> accountIds,
+    bool? inAnyAlbum,
+    AssetType? mediaType,
+    bool includeArchived = false,
+    bool unratedOnly = false,
+    bool? hasPeople,
+    int? minFileSizeBytes,
+    bool? favorite,
+    bool sortDescending = false,
+  }) => TimelineQuery(
+    accountIds: accountIds,
+    takenAtFrom: start,
+    takenAtTo: DateTime(end.year, end.month, end.day + 1),
     inAnyAlbum: inAnyAlbum,
     mediaType: mediaType,
     includeArchived: includeArchived,

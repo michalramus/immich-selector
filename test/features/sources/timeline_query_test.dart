@@ -37,6 +37,53 @@ void main() {
     });
   });
 
+  group('TimelineQuery.range', () {
+    test('bounds an inclusive end day with an exclusive upper bound', () {
+      final query = TimelineQuery.range(
+        DateTime(2020, 6, 15),
+        DateTime(2020, 7, 2),
+        accountIds: const ['user-michal'],
+      );
+
+      expect(query.takenAtFrom, DateTime(2020, 6, 15));
+      expect(query.takenAtTo, DateTime(2020, 7, 3));
+    });
+
+    test('a range ending on the last day of a month rolls over cleanly', () {
+      final query = TimelineQuery.range(
+        DateTime(2020, 6, 1),
+        DateTime(2020, 6, 30),
+        accountIds: const ['user-michal'],
+      );
+
+      expect(query.takenAtTo, DateTime(2020, 7, 1));
+    });
+  });
+
+  group('parseFileSizeBytes', () {
+    test('converts whole megabytes to bytes', () {
+      expect(parseFileSizeBytes('5', SizeUnit.mb), 5 * 1024 * 1024);
+    });
+
+    test('converts fractional gigabytes to bytes, rounded', () {
+      expect(parseFileSizeBytes('1.5', SizeUnit.gb), (1.5 * 1024 * 1024 * 1024).round());
+    });
+
+    test('empty input has no minimum', () {
+      expect(parseFileSizeBytes('', SizeUnit.mb), isNull);
+      expect(parseFileSizeBytes('   ', SizeUnit.mb), isNull);
+    });
+
+    test('unparsable input has no minimum', () {
+      expect(parseFileSizeBytes('not a number', SizeUnit.mb), isNull);
+    });
+
+    test('zero or negative input has no minimum', () {
+      expect(parseFileSizeBytes('0', SizeUnit.mb), isNull);
+      expect(parseFileSizeBytes('-5', SizeUnit.mb), isNull);
+    });
+  });
+
   group('toFilter', () {
     test('maps every field onto ImmichAssetFilter', () {
       final query = TimelineQuery.year(
