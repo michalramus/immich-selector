@@ -125,7 +125,12 @@ class ExecuteService {
 
     var plan = _buildPlan(reviewSet, accountIdsWithKeys, ownersForDisplay);
 
-    if (plan.hasUnreviewed) {
+    // The Unreviewed block guards the real, irreversible run only - a dry
+    // run is the trust-building preview the issue calls for ("reports
+    // exactly what would be deleted and changes nothing"), so it must stay
+    // available regardless of how much reviewing is left; it simply shows
+    // those Assets as still-Unreviewed in the report, deleting none of them.
+    if (!dryRun && plan.hasUnreviewed) {
       if (!treatUnreviewedAsDiscard) {
         throw ExecuteBlockedByUnreviewed(plan.unreviewed);
       }
