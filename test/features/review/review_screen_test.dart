@@ -8,6 +8,7 @@ import 'package:immich_selector/core/cache/cache_providers.dart';
 import 'package:immich_selector/core/db/app_database.dart';
 import 'package:immich_selector/core/immich/immich_client.dart';
 import 'package:immich_selector/features/accounts/accounts_providers.dart';
+import 'package:immich_selector/features/execute/execute_screen.dart';
 import 'package:immich_selector/features/review/review_screen.dart';
 import 'package:immich_selector/features/review/review_session_controller.dart';
 import 'package:immich_selector/features/review/video_playback.dart';
@@ -724,6 +725,21 @@ void main() {
 
     expect(find.byKey(const Key('keep-badge')), findsNothing);
     expect(countsText(tester), before);
+
+    await unmount(tester);
+  });
+
+  testWidgets('cmd+↵ opens the Execute screen', (tester) async {
+    final container = await buildContainer();
+    final album = stubAlbum(3);
+    await pumpReviewScreen(tester, container, album);
+
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.meta);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.meta);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ExecuteScreen), findsOne);
 
     await unmount(tester);
   });

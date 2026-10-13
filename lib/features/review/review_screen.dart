@@ -8,6 +8,7 @@ import '../../core/date_format.dart';
 import '../../core/immich/album.dart';
 import '../../core/immich/asset_detail.dart';
 import '../../core/immich/immich_asset.dart';
+import '../execute/execute_screen.dart';
 import '../sources/album.dart';
 import '../sources/source.dart';
 import 'asset_detail_providers.dart';
@@ -275,6 +276,12 @@ class _ReviewShellState extends ConsumerState<_ReviewShell> {
             notifier.selectAll,
         LogicalKeySet(LogicalKeyboardKey.keyG): widget.onToggleMode,
         LogicalKeySet(LogicalKeyboardKey.keyI): widget.onToggleInfoPanel,
+        LogicalKeySet(LogicalKeyboardKey.meta, LogicalKeyboardKey.enter):
+            () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => ExecuteScreen(source: source),
+              ),
+            ),
       },
       // No Focus here: CallbackShortcuts dispatches by walking UP from
       // whichever node actually holds focus, so the autofocus Focus must sit
