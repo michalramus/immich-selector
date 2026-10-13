@@ -289,6 +289,39 @@ void main() {
     },
   );
 
+  testWidgets(
+    'the AppBar grid-toggle button mirrors G, and its icon tracks the mode',
+    (tester) async {
+      final container = await buildContainer();
+      final album = stubAlbum(3);
+      await pumpReviewScreen(tester, container, album);
+
+      final toggleButton = find.byKey(const Key('toggle-view-mode-button'));
+      expect(toggleButton, findsOne);
+      expect(find.byIcon(Icons.grid_view_outlined), findsOne);
+      expect(find.byType(GridView), findsNothing);
+
+      await tester.tap(toggleButton);
+      await tester.pumpAndSettle();
+      expect(
+        find.byType(GridView),
+        findsOne,
+        reason: 'the button switches views just like G',
+      );
+      expect(find.byIcon(Icons.grid_view), findsOne);
+
+      await pressKey(tester, LogicalKeyboardKey.keyG);
+      expect(
+        find.byType(GridView),
+        findsNothing,
+        reason: 'G and the button drive the same state',
+      );
+      expect(find.byIcon(Icons.grid_view_outlined), findsOne);
+
+      await unmount(tester);
+    },
+  );
+
   testWidgets('shift+Right extends the selection and updates the count', (
     tester,
   ) async {

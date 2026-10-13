@@ -149,7 +149,19 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   /// which Review Set/Session is currently shown.
   bool _showInfoPanel = false;
 
+  /// Which view is on screen (#5's `G` toggle). Owned here, above the
+  /// AsyncValue switch below, for the same reason as [_showInfoPanel]: the
+  /// AppBar's toggle button and `_ReviewShell`'s `G` shortcut must drive the
+  /// same state regardless of which Review Set/Session is currently shown.
+  ReviewViewMode _mode = ReviewViewMode.viewer;
+
   void _toggleInfoPanel() => setState(() => _showInfoPanel = !_showInfoPanel);
+
+  void _toggleMode() => setState(() {
+    _mode = _mode == ReviewViewMode.viewer
+        ? ReviewViewMode.grid
+        : ReviewViewMode.viewer;
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -160,6 +172,16 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       appBar: AppBar(
         title: Text(source.title),
         actions: [
+          IconButton(
+            key: const Key('toggle-view-mode-button'),
+            icon: Icon(
+              _mode == ReviewViewMode.grid
+                  ? Icons.grid_view
+                  : Icons.grid_view_outlined,
+            ),
+            tooltip: 'Toggle grid view (G)',
+            onPressed: _toggleMode,
+          ),
           IconButton(
             key: const Key('toggle-info-panel-button'),
             icon: Icon(_showInfoPanel ? Icons.info : Icons.info_outline),
@@ -176,6 +198,8 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
               : _ReviewShell(
                   source: source,
                   state: value,
+                  mode: _mode,
+                  onToggleMode: _toggleMode,
                   showInfoPanel: _showInfoPanel,
                   onToggleInfoPanel: _toggleInfoPanel,
                 ),
@@ -185,21 +209,30 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   }
 }
 
-/// Owns which view is on screen (#5's `G` toggle) and every shortcut shared
-/// by both: movement, selection and bulk marking. Hosting these one level
-/// above [_ReviewBody]/[_ReviewGrid] — rather than in each separately — is
-/// what makes "switching never loses your place" trivially true: neither
-/// view is ever unmounted along with the state the other needs.
+/// Hosts every shortcut shared by both the viewer and the grid: movement,
+/// selection and bulk marking, plus the `G`/`I` toggles routed down from
+/// [ReviewScreen]. Hosting these one level above [_ReviewBody]/[_ReviewGrid]
+/// — rather than in each separately — is what makes "switching never loses
+/// your place" trivially true: neither view is ever unmounted along with the
+/// state the other needs.
 class _ReviewShell extends ConsumerStatefulWidget {
   const _ReviewShell({
     required this.source,
     required this.state,
+    required this.mode,
+    required this.onToggleMode,
     required this.showInfoPanel,
     required this.onToggleInfoPanel,
   });
 
   final Source source;
   final ReviewSessionState state;
+
+  /// Owned by [ReviewScreen], not here - the AppBar's toggle button lives
+  /// above this widget, so both it and this widget's own `G` shortcut need
+  /// to drive the same state.
+  final ReviewViewMode mode;
+  final VoidCallback onToggleMode;
 
   /// Owned by [ReviewScreen], not here - the AppBar's toggle button lives
   /// above this widget, so both it and this widget's own `I` shortcut need
@@ -212,14 +245,6 @@ class _ReviewShell extends ConsumerStatefulWidget {
 }
 
 class _ReviewShellState extends ConsumerState<_ReviewShell> {
-  ReviewViewMode _mode = ReviewViewMode.viewer;
-
-  void _toggleMode() => setState(() {
-    _mode = _mode == ReviewViewMode.viewer
-        ? ReviewViewMode.grid
-        : ReviewViewMode.viewer;
-  });
-
   @override
   Widget build(BuildContext context) {
     final source = widget.source;
@@ -248,7 +273,7 @@ class _ReviewShellState extends ConsumerState<_ReviewShell> {
             notifier.undoLastMark,
         LogicalKeySet(LogicalKeyboardKey.meta, LogicalKeyboardKey.keyA):
             notifier.selectAll,
-        LogicalKeySet(LogicalKeyboardKey.keyG): _toggleMode,
+        LogicalKeySet(LogicalKeyboardKey.keyG): widget.onToggleMode,
         LogicalKeySet(LogicalKeyboardKey.keyI): widget.onToggleInfoPanel,
       },
       // No Focus here: CallbackShortcuts dispatches by walking UP from
@@ -262,7 +287,7 @@ class _ReviewShellState extends ConsumerState<_ReviewShell> {
             child: Column(
               children: [
                 Expanded(
-                  child: switch (_mode) {
+                  child: switch (widget.mode) {
                     ReviewViewMode.viewer => _ReviewBody(
                       source: source,
                       state: state,
