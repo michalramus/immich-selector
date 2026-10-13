@@ -36,6 +36,14 @@ class FakeTransport implements HttpTransport {
         .toList();
   }
 
+  /// Serve each of [responses] in turn for successive calls to [path], same
+  /// draining rule as [stubJsonSequence] - the last entry then repeats. Lets
+  /// a test mix statuses (e.g. a failing batch followed by per-id retries
+  /// that succeed) that [stubJsonSequence]'s single `statusCode` can't.
+  void stubResponses(String path, List<TransportResponse> responses) {
+    _byPath[path] = List.of(responses);
+  }
+
   /// Serve a raw [body] for [path], for testing unparseable replies.
   void stubRaw(String path, String body, {int statusCode = 200}) {
     _byPath[path] = [TransportResponse(statusCode: statusCode, body: body)];
