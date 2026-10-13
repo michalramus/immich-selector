@@ -245,6 +245,66 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Month mode shows the year picked in Year mode, not a stale one',
+    (tester) async {
+      final container = await setUpAccounts();
+      final year = DateTime.now().year - 1;
+
+      await pumpBuilder(tester, container);
+      await tester.tap(find.text('Year'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(Key('query-year-chip-$year')));
+      await tester.tap(find.byKey(Key('query-year-chip-$year')));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Month'));
+      await tester.tap(find.text('Month'));
+      await tester.pumpAndSettle();
+
+      final field = tester.widget<TextField>(
+        find.byKey(const Key('query-month-year-field')),
+      );
+      expect(field.controller!.text, '$year');
+    },
+  );
+
+  testWidgets(
+    'typing a min file size debounces: no request mid-keystroke, one once settled',
+    (tester) async {
+      final container = await setUpAccounts();
+      transport.stubJson('/search/metadata', searchResponse(total: 7));
+
+      await pumpBuilder(tester, container);
+      await tester.ensureVisible(find.byKey(const Key('query-min-size-field')));
+      transport.requests.clear();
+
+      // Three rapid keystrokes, none given time to settle - a per-keystroke
+      // search would show up here if the debounce weren't working.
+      await tester.enterText(find.byKey(const Key('query-min-size-field')), '5');
+      await tester.pump();
+      await tester.enterText(find.byKey(const Key('query-min-size-field')), '50');
+      await tester.pump();
+      await tester.enterText(find.byKey(const Key('query-min-size-field')), '500');
+      await tester.pump();
+
+      expect(
+        transport.requests.where((r) => r.path == '/search/metadata'),
+        isEmpty,
+        reason: 'still within the debounce window',
+      );
+
+      await tester.pump(const Duration(milliseconds: 500));
+
+      final searchRequests = transport.requests
+          .where((r) => r.path == '/search/metadata')
+          .toList();
+      expect(searchRequests, hasLength(1));
+      final filter = (searchRequests.single.jsonBody! as Map)['filter']! as Map;
+      expect(filter['fileSizeInBytes'], {'gte': 500 * 1024 * 1024});
+    },
+  );
+
   testWidgets('Start Review pushes the Review screen', (tester) async {
     final container = await setUpAccounts();
     transport.stubJson('/search/metadata', searchResponse(total: 0));

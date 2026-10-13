@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -55,6 +57,11 @@ class _QueryBuilderScreenState extends ConsumerState<QueryBuilderScreen> {
   final _minSizeController = TextEditingController();
   _SizeUnit _sizeUnit = _SizeUnit.mb;
 
+  // Typing a size is the one control here fired on every keystroke rather
+  // than a discrete submit/tap - without a debounce, each keystroke would
+  // fire one search per selected Account for the live match count.
+  Timer? _minSizeDebounce;
+
   // Persistent (not rebuilt-per-frame) so typing in them survives a sibling
   // control's setState - a controller recreated every build would otherwise
   // discard whatever the Reviewer was mid-typing.
@@ -75,6 +82,7 @@ class _QueryBuilderScreenState extends ConsumerState<QueryBuilderScreen> {
 
   @override
   void dispose() {
+    _minSizeDebounce?.cancel();
     _minSizeController.dispose();
     _yearFieldController.dispose();
     _monthYearFieldController.dispose();
@@ -93,6 +101,30 @@ class _QueryBuilderScreenState extends ConsumerState<QueryBuilderScreen> {
       ),
     },
   };
+
+  /// Sets [_year] and keeps every field that displays it in sync, regardless
+  /// of which one the Reviewer actually typed into - a year chosen in Year
+  /// mode must still show correctly if the Reviewer then switches to Month
+  /// mode, and vice versa.
+  void _setYear(int year, {bool clearYearField = false}) => setState(() {
+    _year = year;
+    _monthYearFieldController.text = '$year';
+    if (clearYearField) {
+      _yearFieldController.clear();
+    } else {
+      _yearFieldController.text = '$year';
+    }
+  });
+
+  /// Restarts a short debounce before rebuilding - typing a size fires on
+  /// every keystroke, and without this each one would fire a fresh match-
+  /// count search per selected Account.
+  void _debounceMinSizeChange() {
+    _minSizeDebounce?.cancel();
+    _minSizeDebounce = Timer(const Duration(milliseconds: 400), () {
+      if (mounted) setState(() {});
+    });
+  }
 
   int? get _minFileSizeBytes {
     final value = num.tryParse(_minSizeController.text.trim());
@@ -231,7 +263,7 @@ class _QueryBuilderScreenState extends ConsumerState<QueryBuilderScreen> {
                     decimal: true,
                   ),
                   decoration: const InputDecoration(hintText: 'e.g. 500'),
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (_) => _debounceMinSizeChange(),
                 ),
               ),
               const SizedBox(width: 12),
@@ -336,10 +368,7 @@ class _QueryBuilderScreenState extends ConsumerState<QueryBuilderScreen> {
             key: Key('query-year-chip-$year'),
             label: Text('$year'),
             selected: _year == year,
-            onSelected: (_) => setState(() {
-              _year = year;
-              _yearFieldController.clear();
-            }),
+            onSelected: (_) => _setYear(year, clearYearField: true),
           ),
         SizedBox(
           width: 100,
@@ -350,7 +379,7 @@ class _QueryBuilderScreenState extends ConsumerState<QueryBuilderScreen> {
             controller: _yearFieldController,
             onSubmitted: (text) {
               final parsed = int.tryParse(text.trim());
-              if (parsed != null) setState(() => _year = parsed);
+              if (parsed != null) _setYear(parsed);
             },
           ),
         ),
@@ -369,7 +398,7 @@ class _QueryBuilderScreenState extends ConsumerState<QueryBuilderScreen> {
           controller: _monthYearFieldController,
           onSubmitted: (text) {
             final parsed = int.tryParse(text.trim());
-            if (parsed != null) setState(() => _year = parsed);
+            if (parsed != null) _setYear(parsed);
           },
         ),
       ),
