@@ -78,7 +78,7 @@ class FakeVideoPlayback extends VideoPlayback {
   }
 
   @override
-  Future<void> seek(Duration position) async {
+  Future<void> performSeek(Duration position) async {
     seeks.add(position);
     _position = position;
     _positionController.add(position);

@@ -52,11 +52,25 @@ abstract class VideoPlayback {
   /// `M`: unmutes if muted, mutes if not.
   Future<void> toggleMute();
 
-  /// The scrub bar: jumps straight to an absolute [position]. [seekRelative]
-  /// is `J`/`L`'s own entry point and clamps for you; a caller landing here
-  /// directly (a drag gesture, which already has its own target in hand) is
-  /// still expected to clamp to `[Duration.zero, duration]` itself.
-  Future<void> seek(Duration position);
+  /// The scrub bar: jumps straight to an absolute [position]. Updates the
+  /// tracking [seekRelative] relies on immediately — before [performSeek]
+  /// even starts — so a `J`/`L` press that lands right after a drag resumes
+  /// from where the drag just sent things, not from whatever [position] last
+  /// read, which a real player can still be reporting asynchronously. A
+  /// caller landing here directly (a drag gesture, which already has its own
+  /// target in hand) is still expected to clamp to `[Duration.zero,
+  /// duration]` itself.
+  Future<void> seek(Duration position) {
+    _ensureTrackingPosition();
+    _lastKnownPosition = position;
+    return performSeek(position);
+  }
+
+  /// Implementers perform the actual seek here, not by overriding [seek]
+  /// itself — [seek] already owns updating [seekRelative]'s tracking, and an
+  /// override of [seek] would bypass that.
+  @protected
+  Future<void> performSeek(Duration position);
 
   /// `J`/`L`: seeks by [delta] from wherever the last [seek]/[seekRelative]
   /// left things — not from [position] read fresh, since media_kit only
@@ -72,7 +86,7 @@ abstract class VideoPlayback {
         ? Duration.zero
         : (duration > Duration.zero && target > duration ? duration : target);
     _lastKnownPosition = clamped;
-    return seek(clamped);
+    return performSeek(clamped);
   }
 
   Duration _lastKnownPosition = Duration.zero;

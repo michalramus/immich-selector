@@ -67,7 +67,7 @@ class MediaKitVideoPlayback extends VideoPlayback {
       _player.setVolume(muted ? _unmutedVolume : 0);
 
   @override
-  Future<void> seek(Duration position) => _player.seek(position);
+  Future<void> performSeek(Duration position) => _player.seek(position);
 
   @override
   Widget buildOutput() => Video(controller: _controller, controls: null);
