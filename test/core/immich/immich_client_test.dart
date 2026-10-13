@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_selector/core/immich/album.dart';
+import 'package:immich_selector/core/immich/bulk_id_result.dart';
 import 'package:immich_selector/core/immich/immich_asset.dart';
 import 'package:immich_selector/core/immich/immich_client.dart';
 import 'package:immich_selector/core/immich/immich_failure.dart';
@@ -820,6 +821,143 @@ void main() {
 
       await expectLater(
         client.originalBytes(apiKey: 'secret', assetId: 'asset-1'),
+        throwsA(isA<ApiKeyRejected>()),
+      );
+    });
+  });
+
+  group('deleteAssets', () {
+    test('sends ids with no force field when force is omitted', () async {
+      transport.stubStatus('/assets', 204);
+
+      await client.deleteAssets(apiKey: 'secret', assetIds: ['asset-1', 'asset-2']);
+
+      expect(transport.lastRequest.method, 'DELETE');
+      expect(transport.lastRequest.path, '/assets');
+      expect(transport.lastRequest.headers['x-api-key'], 'secret');
+      expect(transport.lastRequest.jsonBody, {
+        'ids': ['asset-1', 'asset-2'],
+      });
+    });
+
+    test('sends force only when explicitly asked for', () async {
+      transport.stubStatus('/assets', 204);
+
+      await client.deleteAssets(
+        apiKey: 'secret',
+        assetIds: ['asset-1'],
+        force: true,
+      );
+
+      expect(transport.lastRequest.jsonBody, {
+        'ids': ['asset-1'],
+        'force': true,
+      });
+    });
+
+    test('succeeds on a 204 with no body to decode', () async {
+      transport.stubStatus('/assets', 204);
+
+      await expectLater(
+        client.deleteAssets(apiKey: 'secret', assetIds: ['asset-1']),
+        completes,
+      );
+    });
+
+    test('a 401 is a rejected key, same as any other endpoint', () async {
+      transport.stubStatus('/assets', 401);
+
+      await expectLater(
+        client.deleteAssets(apiKey: 'secret', assetIds: ['asset-1']),
+        throwsA(isA<ApiKeyRejected>()),
+      );
+    });
+
+    test('a 403 is also a rejected key', () async {
+      transport.stubStatus('/assets', 403);
+
+      await expectLater(
+        client.deleteAssets(apiKey: 'secret', assetIds: ['asset-1']),
+        throwsA(isA<ApiKeyRejected>()),
+      );
+    });
+
+    test('a 400 (an unretried batch) is UnexpectedResponse', () async {
+      transport.stubStatus('/assets', 400);
+
+      await expectLater(
+        client.deleteAssets(apiKey: 'secret', assetIds: ['asset-1']),
+        throwsA(isA<UnexpectedResponse>()),
+      );
+    });
+
+    test('an unreachable server is reported as such, not a rejected key', () async {
+      transport.stubUnreachable('connection refused');
+
+      await expectLater(
+        client.deleteAssets(apiKey: 'secret', assetIds: ['asset-1']),
+        throwsA(isA<ServerUnreachable>()),
+      );
+    });
+  });
+
+  group('removeAssetsFromAlbum', () {
+    test('sends the ids to the album assets endpoint', () async {
+      transport.stubJson('/albums/album-1/assets', [
+        {'id': 'asset-1', 'success': true},
+      ]);
+
+      await client.removeAssetsFromAlbum(
+        apiKey: 'secret',
+        albumId: 'album-1',
+        assetIds: ['asset-1'],
+      );
+
+      expect(transport.lastRequest.method, 'DELETE');
+      expect(transport.lastRequest.path, '/albums/album-1/assets');
+      expect(transport.lastRequest.headers['x-api-key'], 'secret');
+      expect(transport.lastRequest.jsonBody, {
+        'ids': ['asset-1'],
+      });
+    });
+
+    test('parses a mixed success/error response per Asset', () async {
+      transport.stubJson('/albums/album-1/assets', [
+        {'id': 'asset-1', 'success': true},
+        {
+          'id': 'asset-2',
+          'success': false,
+          'error': 'no_permission',
+          'errorMessage': 'Not an editor',
+        },
+      ]);
+
+      final results = await client.removeAssetsFromAlbum(
+        apiKey: 'secret',
+        albumId: 'album-1',
+        assetIds: ['asset-1', 'asset-2'],
+      );
+
+      expect(results, [
+        const ImmichBulkIdResult(id: 'asset-1', success: true),
+        const ImmichBulkIdResult(
+          id: 'asset-2',
+          success: false,
+          error: 'no_permission',
+          errorMessage: 'Not an editor',
+        ),
+      ]);
+    });
+
+    test('a 401 is a rejected key, same as any other endpoint', () async {
+      transport.stubStatus('/albums/album-1/assets', 401);
+
+      await expectLater(
+        client.removeAssetsFromAlbum(
+          apiKey: 'secret',
+          albumId: 'album-1',
+          assetIds: ['asset-1'],
+        ),
         throwsA(isA<ApiKeyRejected>()),
       );
     });

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'album.dart';
 import 'asset_detail.dart';
+import 'bulk_id_result.dart';
 import 'immich_failure.dart';
 import 'immich_user.dart';
 import 'search.dart';
@@ -269,6 +270,61 @@ class ImmichClient {
       () => '<${response.bytes.length} bytes>',
     );
     return response.bytes;
+  }
+
+  /// Moves [assetIds] to Trash, fanned out one call per Owner by the caller
+  /// (ADR-0002) - this method itself only ever acts as whichever Owner
+  /// [apiKey] belongs to, since Immich refuses to delete an Asset the key
+  /// holder doesn't own.
+  ///
+  /// [force] permanently deletes instead of trashing; Execute (ADR-0002,
+  /// the main spec's "Out of Scope: Permanent deletion") never passes it -
+  /// it exists only so this method mirrors what the endpoint can do, not
+  /// because anything in this app calls it that way.
+  ///
+  /// Immich answers 204 with an empty body, so unlike every other call in
+  /// this client there is no JSON to decode on success.
+  Future<void> deleteAssets({
+    required String apiKey,
+    required List<String> assetIds,
+    bool force = false,
+  }) async {
+    final request = TransportRequest(
+      method: 'DELETE',
+      path: '/assets',
+      headers: {_apiKeyHeader: apiKey},
+      jsonBody: {'ids': assetIds, if (force) 'force': force},
+    );
+
+    final TransportResponse response;
+    try {
+      response = await transport.send(request);
+    } on TransportUnreachable catch (e) {
+      throw ServerUnreachable(e.cause);
+    }
+    _checkStatus(request, response.statusCode, () => response.body);
+  }
+
+  /// Detaches [assetIds] from Album [albumId] - the files stay in their
+  /// Owners' libraries; see [deleteAssets] for the destructive counterpart.
+  ///
+  /// Unlike [deleteAssets], Immich reports success or failure per Asset in
+  /// the response body itself, so a caller never needs a batch-then-retry
+  /// fallback for this one - a [ImmichBulkIdResult.error] already names
+  /// which Asset and why.
+  Future<List<ImmichBulkIdResult>> removeAssetsFromAlbum({
+    required String apiKey,
+    required String albumId,
+    required List<String> assetIds,
+  }) async {
+    final request = TransportRequest(
+      method: 'DELETE',
+      path: '/albums/$albumId/assets',
+      headers: {_apiKeyHeader: apiKey},
+      jsonBody: {'ids': assetIds},
+    );
+    final reply = await _getJsonArray(request);
+    return _shapedList(request, reply, ImmichBulkIdResult.fromJson);
   }
 
   /// The URL to open directly in a video player for [assetId]'s playback.
