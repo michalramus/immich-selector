@@ -45,16 +45,25 @@ class _AlbumBrowserScreenState extends ConsumerState<AlbumBrowserScreen> {
     _searchController.clear();
   });
 
-  /// Selecting the already-current option flips its order; selecting a
-  /// different one switches to it at that option's own default order —
-  /// matches Immich's `handleChangeSortBy`/`handleChangeGroupBy`.
+  // Matches Immich's `handleChangeSortBy`/`handleChangeGroupBy` — see
+  // nextOrder's doc comment for the flip-or-reset rule itself.
   void _chooseSort(AlbumSortBy sortBy) => setState(() {
-    _sortOrder = sortBy == _sortBy ? _sortOrder.flipped : sortBy.defaultOrder;
+    _sortOrder = nextOrder(
+      selected: sortBy,
+      current: _sortBy,
+      currentOrder: _sortOrder,
+      defaultOrderFor: (o) => o.defaultOrder,
+    );
     _sortBy = sortBy;
   });
 
   void _chooseGroup(AlbumGroupBy groupBy) => setState(() {
-    _groupOrder = groupBy == _groupBy ? _groupOrder.flipped : groupBy.defaultOrder;
+    _groupOrder = nextOrder(
+      selected: groupBy,
+      current: _groupBy,
+      currentOrder: _groupOrder,
+      defaultOrderFor: (o) => o.defaultOrder,
+    );
     _groupBy = groupBy;
   });
 

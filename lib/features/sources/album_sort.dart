@@ -8,6 +8,17 @@ enum SortOrder {
   SortOrder get flipped => this == SortOrder.asc ? SortOrder.desc : SortOrder.asc;
 }
 
+/// The order to switch to when [selected] is chosen while [current] is
+/// selected at [currentOrder] — selecting the same option again flips the
+/// order; selecting a different one resets to that option's own default.
+/// Shared by the Album browser's sort and group menus.
+SortOrder nextOrder<T>({
+  required T selected,
+  required T current,
+  required SortOrder currentOrder,
+  required SortOrder Function(T) defaultOrderFor,
+}) => selected == current ? currentOrder.flipped : defaultOrderFor(selected);
+
 /// How the Album browser can order Albums — mirrors Immich's own
 /// `AlbumSortBy` options and labels (`web/src/lib/stores/preferences.store.ts`,
 /// `web/src/lib/utils/album-utils.ts`), so a Reviewer who knows Immich's web

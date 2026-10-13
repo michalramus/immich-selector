@@ -115,6 +115,30 @@ void main() {
     });
   });
 
+  group('nextOrder', () {
+    test('selecting the current option flips its order', () {
+      final result = nextOrder(
+        selected: AlbumSortBy.title,
+        current: AlbumSortBy.title,
+        currentOrder: SortOrder.asc,
+        defaultOrderFor: (o) => o.defaultOrder,
+      );
+
+      expect(result, SortOrder.desc);
+    });
+
+    test('selecting a different option resets to its own default', () {
+      final result = nextOrder(
+        selected: AlbumSortBy.itemCount,
+        current: AlbumSortBy.title,
+        currentOrder: SortOrder.desc,
+        defaultOrderFor: (o) => o.defaultOrder,
+      );
+
+      expect(result, AlbumSortBy.itemCount.defaultOrder);
+    });
+  });
+
   group('AlbumGroupBy.isDisabledFor', () {
     test('Year is disabled for date-created/modified sorts, nothing else', () {
       expect(AlbumGroupBy.year.isDisabledFor(AlbumSortBy.dateCreated), isTrue);
