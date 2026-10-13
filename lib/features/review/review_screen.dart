@@ -1226,71 +1226,110 @@ class _FilmstripState extends ConsumerState<_Filmstrip> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                switch (thumbnail) {
-                  AsyncData(:final value) => Image.memory(
-                    _asBytes(value),
-                    fit: BoxFit.cover,
-                  ),
-                  _ => const ColoredBox(color: Colors.black12),
-                },
-                // A translucent overlay — a channel independent of the
-                // current-entry border above — shows Review State at a glance.
-                if (mark.reviewed)
-                  ColoredBox(
-                    color: mark.kept
-                        ? Colors.green.withValues(alpha: 0.35)
-                        : Colors.black.withValues(alpha: 0.45),
-                  ),
-                // A second, independent channel for the Selection, same as
-                // the grid: shift+arrows/cmd+click/a rubber-band drag in the
-                // grid can select more than one entry, and that selection
-                // must stay visible here too, not just on whichever one is
-                // current.
-                if (isSelected)
-                  ColoredBox(
-                    key: const Key('filmstrip-tile-selected'),
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.primary.withValues(alpha: 0.4),
-                  ),
-                if (mark.kept)
-                  const Positioned(
-                    left: 4,
-                    bottom: 4,
-                    child: Icon(
-                      Icons.check_circle,
-                      size: 16,
-                      color: Colors.greenAccent,
-                      key: Key('kept-badge'),
-                    ),
-                  )
-                else if (mark.isDiscard)
-                  const Positioned(
-                    left: 4,
-                    bottom: 4,
-                    child: Icon(
-                      Icons.remove_circle,
-                      size: 16,
-                      color: Colors.white70,
-                      key: Key('discard-badge'),
-                    ),
-                  ),
-                if (entry.isStacked)
-                  const Positioned(
-                    right: 4,
-                    bottom: 4,
-                    child: Icon(
-                      Icons.collections_outlined,
-                      size: 16,
-                      key: Key('stacked-badge'),
-                    ),
-                  ),
-                if (entry.mediaType == AssetType.video) _videoBadge,
+                _ReviewTileOverlay(
+                  thumbnail: thumbnail,
+                  mark: mark,
+                  isSelected: isSelected,
+                  selectedKey: const Key('filmstrip-tile-selected'),
+                  isStacked: entry.isStacked,
+                  mediaType: entry.mediaType,
+                ),
               ],
             ),
           ),
         );
       },
+    );
+  }
+}
+
+/// The badge/tint `Stack` shared by a filmstrip tile and a grid tile: the
+/// thumbnail itself, the Review State tint, the Selection tint (keyed
+/// separately per caller so each screen's tests can find their own), and the
+/// kept/discard/stacked/video badges. Everything a tile needs *besides* this
+/// — sizing, margin, border, per-tile gestures — differs enough between the
+/// filmstrip and the grid that it stays with each caller rather than being
+/// absorbed here too.
+class _ReviewTileOverlay extends StatelessWidget {
+  const _ReviewTileOverlay({
+    required this.thumbnail,
+    required this.mark,
+    required this.isSelected,
+    required this.selectedKey,
+    required this.isStacked,
+    required this.mediaType,
+  });
+
+  final AsyncValue<List<int>> thumbnail;
+  final MarkState mark;
+  final bool isSelected;
+  final Key selectedKey;
+  final bool isStacked;
+  final AssetType mediaType;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        switch (thumbnail) {
+          AsyncData(:final value) => Image.memory(
+            _asBytes(value),
+            fit: BoxFit.cover,
+          ),
+          _ => const ColoredBox(color: Colors.black12),
+        },
+        // A translucent overlay — a channel independent of the current-entry
+        // border drawn by the caller — shows Review State at a glance.
+        if (mark.reviewed)
+          ColoredBox(
+            color: mark.kept
+                ? Colors.green.withValues(alpha: 0.35)
+                : Colors.black.withValues(alpha: 0.45),
+          ),
+        // A second, independent channel for the Selection: shift+arrows/
+        // cmd+click/a rubber-band drag can select more than one entry, and
+        // that selection must stay visible here too, not just on whichever
+        // one is current.
+        if (isSelected)
+          ColoredBox(
+            key: selectedKey,
+            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.4),
+          ),
+        if (mark.kept)
+          const Positioned(
+            left: 4,
+            bottom: 4,
+            child: Icon(
+              Icons.check_circle,
+              size: 16,
+              color: Colors.greenAccent,
+              key: Key('kept-badge'),
+            ),
+          )
+        else if (mark.isDiscard)
+          const Positioned(
+            left: 4,
+            bottom: 4,
+            child: Icon(
+              Icons.remove_circle,
+              size: 16,
+              color: Colors.white70,
+              key: Key('discard-badge'),
+            ),
+          ),
+        if (isStacked)
+          const Positioned(
+            right: 4,
+            bottom: 4,
+            child: Icon(
+              Icons.collections_outlined,
+              size: 16,
+              key: Key('stacked-badge'),
+            ),
+          ),
+        if (mediaType == AssetType.video) _videoBadge,
+      ],
     );
   }
 }
@@ -1552,62 +1591,13 @@ class _ReviewGridState extends ConsumerState<_ReviewGrid> {
           width: 3,
         ),
       ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          switch (thumbnail) {
-            AsyncData(:final value) => Image.memory(
-              _asBytes(value),
-              fit: BoxFit.cover,
-            ),
-            _ => const ColoredBox(color: Colors.black12),
-          },
-          if (mark.reviewed)
-            ColoredBox(
-              color: mark.kept
-                  ? Colors.green.withValues(alpha: 0.35)
-                  : Colors.black.withValues(alpha: 0.45),
-            ),
-          if (isSelected)
-            ColoredBox(
-              key: const Key('grid-tile-selected'),
-              color: Theme.of(context).colorScheme.primary
-                  .withValues(alpha: 0.4),
-            ),
-          if (mark.kept)
-            const Positioned(
-              left: 4,
-              bottom: 4,
-              child: Icon(
-                Icons.check_circle,
-                size: 16,
-                color: Colors.greenAccent,
-                key: Key('kept-badge'),
-              ),
-            )
-          else if (mark.isDiscard)
-            const Positioned(
-              left: 4,
-              bottom: 4,
-              child: Icon(
-                Icons.remove_circle,
-                size: 16,
-                color: Colors.white70,
-                key: Key('discard-badge'),
-              ),
-            ),
-          if (entry.isStacked)
-            const Positioned(
-              right: 4,
-              bottom: 4,
-              child: Icon(
-                Icons.collections_outlined,
-                size: 16,
-                key: Key('stacked-badge'),
-              ),
-            ),
-          if (entry.mediaType == AssetType.video) _videoBadge,
-        ],
+      child: _ReviewTileOverlay(
+        thumbnail: thumbnail,
+        mark: mark,
+        isSelected: isSelected,
+        selectedKey: const Key('grid-tile-selected'),
+        isStacked: entry.isStacked,
+        mediaType: entry.mediaType,
       ),
     );
   }
