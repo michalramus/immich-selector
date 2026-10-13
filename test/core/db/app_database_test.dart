@@ -102,7 +102,34 @@ void main() {
   });
 
   test('opens at the current schema version', () {
-    expect(db.schemaVersion, 4);
+    expect(db.schemaVersion, 5);
+  });
+
+  group('executed sources', () {
+    test('has no executedAt until one is set', () async {
+      expect(await db.executedAtFor('album:1'), isNull);
+    });
+
+    test('markExecuted then executedAtFor round-trips the timestamp', () async {
+      final at = DateTime(2026, 1, 2, 3, 4, 5);
+
+      await db.markExecuted('album:1', at);
+
+      expect(await db.executedAtFor('album:1'), at);
+    });
+
+    test('marking the same sourceKey again updates rather than duplicates', () async {
+      await db.markExecuted('album:1', DateTime(2026, 1, 1));
+      await db.markExecuted('album:1', DateTime(2026, 1, 2));
+
+      expect(await db.executedAtFor('album:1'), DateTime(2026, 1, 2));
+    });
+
+    test('different sourceKeys are tracked independently', () async {
+      await db.markExecuted('album:1', DateTime(2026, 1, 1));
+
+      expect(await db.executedAtFor('album:2'), isNull);
+    });
   });
 
   group('marks', () {

@@ -222,4 +222,69 @@ void main() {
       expect(a, isNot(b));
     });
   });
+
+  group('executionKey', () {
+    test('is equal for structurally identical queries', () {
+      final a = TimelineQuery.year(2020, accountIds: const ['user-michal']);
+      final b = TimelineQuery.year(2020, accountIds: const ['user-michal']);
+
+      expect(a.executionKey, b.executionKey);
+    });
+
+    test('is unaffected by accountIds order', () {
+      final a = TimelineQuery.year(
+        2020,
+        accountIds: const ['user-michal', 'user-partner'],
+      );
+      final b = TimelineQuery.year(
+        2020,
+        accountIds: const ['user-partner', 'user-michal'],
+      );
+
+      expect(a.executionKey, b.executionKey);
+    });
+
+    test('is unaffected by sortDescending', () {
+      final a = TimelineQuery.year(2020, accountIds: const ['user-michal']);
+      final b = TimelineQuery.year(
+        2020,
+        accountIds: const ['user-michal'],
+        sortDescending: true,
+      );
+
+      expect(a.executionKey, b.executionKey);
+    });
+
+    test('differs when takenAtFrom/takenAtTo differ', () {
+      final a = TimelineQuery.year(2020, accountIds: const ['user-michal']);
+      final b = TimelineQuery.year(2021, accountIds: const ['user-michal']);
+
+      expect(a.executionKey, isNot(b.executionKey));
+    });
+
+    test('differs when mediaType differs', () {
+      final a = TimelineQuery.year(
+        2020,
+        accountIds: const ['user-michal'],
+        mediaType: AssetType.image,
+      );
+      final b = TimelineQuery.year(
+        2020,
+        accountIds: const ['user-michal'],
+        mediaType: AssetType.video,
+      );
+
+      expect(a.executionKey, isNot(b.executionKey));
+    });
+
+    test('differs when the set of Accounts differs', () {
+      final a = TimelineQuery.year(
+        2020,
+        accountIds: const ['user-michal', 'user-partner'],
+      );
+      final b = TimelineQuery.year(2020, accountIds: const ['user-michal']);
+
+      expect(a.executionKey, isNot(b.executionKey));
+    });
+  });
 }

@@ -12,6 +12,11 @@ sealed class Source {
 
   /// A human-readable label for the Review Set's screen title.
   String get title;
+
+  /// A stable identity for the "already executed" guard (ADR-0008) - a
+  /// plain string rather than Dart's `==`/`hashCode`, because it has to be
+  /// stored in SQLite and compared across app runs, not just within one.
+  String get executionKey;
 }
 
 /// A Review Set drawn from one Album.
@@ -22,6 +27,9 @@ final class AlbumSource extends Source {
 
   @override
   String get title => album.name;
+
+  @override
+  String get executionKey => 'album:${album.id}';
 
   @override
   bool operator ==(Object other) => other is AlbumSource && other.album == album;
@@ -38,6 +46,9 @@ final class TimelineQuerySource extends Source {
 
   @override
   String get title => query.title;
+
+  @override
+  String get executionKey => 'query:${query.executionKey}';
 
   @override
   bool operator ==(Object other) =>

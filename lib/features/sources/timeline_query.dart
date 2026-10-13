@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../../core/date_format.dart';
 import '../../core/immich/immich_asset.dart';
 import '../../core/immich/search.dart';
@@ -195,6 +197,25 @@ class TimelineQuery {
     minFileSizeBytes: minFileSizeBytes,
     favorite: favorite,
   );
+
+  /// A stable identity for this query, for the "already executed" guard
+  /// (ADR-0008) - every field that contributes to [==]/[hashCode] is
+  /// included, with [accountIds] sorted so account order never changes the
+  /// key, matching [_sameAccounts]'s order-independence. [sortDescending]
+  /// is deliberately excluded, same reason [toFilter] excludes it: it
+  /// changes nothing about which Assets are actually matched.
+  String get executionKey => jsonEncode({
+    'takenAtFrom': takenAtFrom?.toIso8601String(),
+    'takenAtTo': takenAtTo?.toIso8601String(),
+    'inAnyAlbum': inAnyAlbum,
+    'mediaType': mediaType?.name,
+    'includeArchived': includeArchived,
+    'unratedOnly': unratedOnly,
+    'hasPeople': hasPeople,
+    'minFileSizeBytes': minFileSizeBytes,
+    'favorite': favorite,
+    'accountIds': [...accountIds]..sort(),
+  });
 
   /// A human-readable label for the Review Set's screen title.
   ///

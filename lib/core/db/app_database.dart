@@ -58,13 +58,25 @@ class Accounts extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [Settings, Accounts, Marks])
+/// Which Sources have already been executed (ADR-0008), keyed by
+/// [Source.executionKey] rather than a Session id - #9's Review Sessions
+/// table doesn't exist yet, and this guard doesn't need to wait for it.
+@DataClassName('ExecutedSourceRow')
+class ExecutedSources extends Table {
+  TextColumn get sourceKey => text()();
+  DateTimeColumn get executedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {sourceKey};
+}
+
+@DriftDatabase(tables: [Settings, Accounts, Marks, ExecutedSources])
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'immich_selector'));
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -77,6 +89,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 4) {
         await m.addColumn(settings, settings.defaultMuted);
+      }
+      if (from < 5) {
+        await m.createTable(executedSources);
       }
     },
   );
@@ -111,6 +126,24 @@ class AppDatabase extends _$AppDatabase {
   Future<void> setDefaultMuted(bool? muted) =>
       into(settings).insertOnConflictUpdate(
         SettingsCompanion(id: const Value(0), defaultMuted: Value(muted)),
+      );
+
+  /// When [sourceKey]'s Source was last executed, or null if it never has
+  /// been - the "cannot execute twice" guard (ADR-0008).
+  Future<DateTime?> executedAtFor(String sourceKey) async {
+    final row =
+        await (select(
+          executedSources,
+        )..where((e) => e.sourceKey.equals(sourceKey))).getSingleOrNull();
+    return row?.executedAt;
+  }
+
+  Future<void> markExecuted(String sourceKey, DateTime executedAt) =>
+      into(executedSources).insertOnConflictUpdate(
+        ExecutedSourcesCompanion(
+          sourceKey: Value(sourceKey),
+          executedAt: Value(executedAt),
+        ),
       );
 
   Future<List<AccountRow>> allAccounts() => (select(
