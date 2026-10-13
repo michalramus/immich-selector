@@ -46,3 +46,41 @@ Set<int> indicesInRect(
   }
   return indices;
 }
+
+/// The linear Review Set index whose tile contains [point], for the same
+/// grid layout [indicesInRect] assumes.
+///
+/// [point] needn't lie inside the grid at all: coordinates above/left of it
+/// clamp to row/column zero, and coordinates below/right of the last tile
+/// clamp to the last row/column, so a release point dragged past the grid's
+/// edge still resolves to a real tile rather than a dangling index.
+int indexAtPoint(
+  Offset point, {
+  required int columnCount,
+  required double tileExtent,
+  required int itemCount,
+}) {
+  if (itemCount <= 0) return 0;
+
+  final lastIndex = itemCount - 1;
+  final lastRow = lastIndex ~/ columnCount;
+  final col = (point.dx / tileExtent).floor().clamp(0, columnCount - 1);
+  final row = (point.dy / tileExtent).floor().clamp(0, lastRow);
+  return (row * columnCount + col).clamp(0, lastIndex);
+}
+
+/// What a click (or drag-start) on a tile should do to the selection, given
+/// which modifier keys are held — the convention shared by the grid's mouse
+/// gestures and the filmstrip's tap: cmd/meta toggles the tile in or out of
+/// the selection, shift extends the selection to it, and no modifier
+/// replaces the selection with just it.
+enum SelectionGesture { toggle, extend, replace }
+
+SelectionGesture selectionGestureFor({
+  required bool isMetaPressed,
+  required bool isShiftPressed,
+}) {
+  if (isMetaPressed) return SelectionGesture.toggle;
+  if (isShiftPressed) return SelectionGesture.extend;
+  return SelectionGesture.replace;
+}

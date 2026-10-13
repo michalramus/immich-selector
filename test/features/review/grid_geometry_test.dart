@@ -64,4 +64,70 @@ void main() {
       isEmpty,
     );
   });
+
+  group('indexAtPoint', () {
+    int index(double dx, double dy) => indexAtPoint(
+      Offset(dx, dy),
+      columnCount: columnCount,
+      tileExtent: tileExtent,
+      itemCount: itemCount,
+    );
+
+    test('a point inside a tile resolves to that tile', () {
+      expect(index(150, 150), 6); // row 1, col 1
+    });
+
+    test('a point above/left of the grid clamps to row/col zero', () {
+      expect(index(-50, -50), 0);
+    });
+
+    test('a point past the last full row clamps to the last row', () {
+      // Row 4 only has columns 0-2 (indices 20-22); column 4 would be index
+      // 24, past itemCount, so it clamps to the last real index instead.
+      expect(index(450, 450), 22);
+    });
+
+    test('a point past the right edge clamps to the last column', () {
+      expect(index(10000, 50), 4); // row 0, last column
+    });
+
+    test('an empty Review Set resolves to index zero rather than throwing', () {
+      expect(
+        indexAtPoint(
+          const Offset(50, 50),
+          columnCount: columnCount,
+          tileExtent: tileExtent,
+          itemCount: 0,
+        ),
+        0,
+      );
+    });
+  });
+
+  group('selectionGestureFor', () {
+    test('meta held toggles, regardless of shift', () {
+      expect(
+        selectionGestureFor(isMetaPressed: true, isShiftPressed: false),
+        SelectionGesture.toggle,
+      );
+      expect(
+        selectionGestureFor(isMetaPressed: true, isShiftPressed: true),
+        SelectionGesture.toggle,
+      );
+    });
+
+    test('shift alone extends', () {
+      expect(
+        selectionGestureFor(isMetaPressed: false, isShiftPressed: true),
+        SelectionGesture.extend,
+      );
+    });
+
+    test('no modifier replaces', () {
+      expect(
+        selectionGestureFor(isMetaPressed: false, isShiftPressed: false),
+        SelectionGesture.replace,
+      );
+    });
+  });
 }
