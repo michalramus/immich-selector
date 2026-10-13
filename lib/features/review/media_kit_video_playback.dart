@@ -13,7 +13,7 @@ const _unmutedVolume = 100.0;
 /// The production [VideoPlayback]: a real media_kit `Player`, looping the
 /// moment it exists so opening a clip never has to race that setting
 /// against autoplay starting.
-class MediaKitVideoPlayback implements VideoPlayback {
+class MediaKitVideoPlayback extends VideoPlayback {
   /// [initiallyMuted] is the volume every fresh video lands at. #6 asks for
   /// this to default to muted so a first-run Reviewer never gets surprised
   /// by sound; the Settings toggle this is wired from (see
@@ -73,5 +73,8 @@ class MediaKitVideoPlayback implements VideoPlayback {
   Widget buildOutput() => Video(controller: _controller, controls: null);
 
   @override
-  Future<void> dispose() => _player.dispose();
+  Future<void> dispose() async {
+    await cancelPositionTracking();
+    await _player.dispose();
+  }
 }

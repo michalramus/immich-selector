@@ -7,7 +7,7 @@ import 'package:immich_selector/features/review/video_playback.dart';
 /// all, since a real `media_kit` `Player` cannot be constructed under
 /// `flutter test` (ADR-0007). Records every command it was asked to carry
 /// out, so a test can assert on what the keymap actually did.
-class FakeVideoPlayback implements VideoPlayback {
+class FakeVideoPlayback extends VideoPlayback {
   /// Matches [MediaKitVideoPlayback]'s own constructor shape, so the same
   /// `VideoPlaybackFactory` closure a production provider builds — baking in
   /// whatever the "default to unmuted" setting currently says — can be
@@ -92,6 +92,7 @@ class FakeVideoPlayback implements VideoPlayback {
 
   @override
   Future<void> dispose() async {
+    await cancelPositionTracking();
     disposed = true;
     await _positionController.close();
     await _durationController.close();

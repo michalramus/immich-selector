@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 /// What the Review screen needs from a video player, standing between it and
@@ -50,9 +52,48 @@ abstract class VideoPlayback {
   /// `M`: unmutes if muted, mutes if not.
   Future<void> toggleMute();
 
-  /// `J`/`L`/the scrub bar: jumps to [position], clamped by the caller to
-  /// `[Duration.zero, duration]`.
+  /// The scrub bar: jumps straight to an absolute [position]. [seekRelative]
+  /// is `J`/`L`'s own entry point and clamps for you; a caller landing here
+  /// directly (a drag gesture, which already has its own target in hand) is
+  /// still expected to clamp to `[Duration.zero, duration]` itself.
   Future<void> seek(Duration position);
+
+  /// `J`/`L`: seeks by [delta] from wherever the last [seek]/[seekRelative]
+  /// left things — not from [position] read fresh, since media_kit only
+  /// reports a real seek's new position asynchronously on its own timer, and
+  /// reading [position] on every press would have two rapid presses both
+  /// read the same stale value and both seek to the same target instead of
+  /// accumulating. Clamped to `[Duration.zero, duration]` so a held key can't
+  /// seek past either end.
+  Future<void> seekRelative(Duration delta) {
+    _ensureTrackingPosition();
+    final target = _lastKnownPosition + delta;
+    final clamped = target < Duration.zero
+        ? Duration.zero
+        : (duration > Duration.zero && target > duration ? duration : target);
+    _lastKnownPosition = clamped;
+    return seek(clamped);
+  }
+
+  Duration _lastKnownPosition = Duration.zero;
+  StreamSubscription<Duration>? _positionTrackingSub;
+
+  void _ensureTrackingPosition() {
+    if (_positionTrackingSub != null) return;
+    _lastKnownPosition = position;
+    _positionTrackingSub = positionStream.listen(
+      (position) => _lastKnownPosition = position,
+    );
+  }
+
+  /// Implementers must call this from their own [dispose] override, so
+  /// [seekRelative]'s internal tracking doesn't outlive the player it was
+  /// following.
+  @protected
+  Future<void> cancelPositionTracking() async {
+    await _positionTrackingSub?.cancel();
+    _positionTrackingSub = null;
+  }
 
   /// The widget that actually shows the picture — real decoded frames in
   /// production, nothing a fake needs to render for a test to drive the
@@ -61,7 +102,8 @@ abstract class VideoPlayback {
 
   /// Releases the underlying player. Idempotent: safe to call on something
   /// already disposed, since [VideoPlaybackFactory] callers do this both on
-  /// moving off a video and on the widget's own disposal.
+  /// moving off a video and on the widget's own disposal. Implementers must
+  /// call [cancelPositionTracking] as part of this.
   Future<void> dispose();
 }
 
