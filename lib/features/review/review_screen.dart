@@ -345,20 +345,6 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
   /// calling `open` a second time on that later rebuild.
   bool _videoOpened = false;
 
-  /// [_video]'s position, kept in sync by [_positionSubscription] and
-  /// updated optimistically by [_scrub] itself.
-  ///
-  /// media_kit only reports a real seek's new position asynchronously, on
-  /// its own timer — reading [VideoPlayback.position] fresh on every `J`/`L`
-  /// press would have two rapid presses both read the same stale value and
-  /// both seek to the same target instead of accumulating. Tracking the
-  /// intended position locally, and correcting it from the stream as real
-  /// updates arrive, makes rapid scrubbing additive regardless of that
-  /// latency.
-  Duration _lastKnownPosition = Duration.zero;
-
-  StreamSubscription<Duration>? _positionSubscription;
-
   static const _scrubStep = Duration(seconds: 5);
 
   @override
@@ -392,22 +378,14 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
     if (_videoAssetId == entry.assetId) return;
     _teardownVideo();
     _videoAssetId = entry.assetId;
-    final video = ref.read(videoPlaybackFactoryProvider)();
-    _video = video;
-    _lastKnownPosition = video.position;
-    _positionSubscription = video.positionStream.listen(
-      (position) => _lastKnownPosition = position,
-    );
+    _video = ref.read(videoPlaybackFactoryProvider)();
   }
 
   void _teardownVideo() {
     final video = _video;
-    unawaited(_positionSubscription?.cancel());
-    _positionSubscription = null;
     _video = null;
     _videoAssetId = null;
     _videoOpened = false;
-    _lastKnownPosition = Duration.zero;
     if (video != null) unawaited(video.dispose());
   }
 
@@ -418,23 +396,10 @@ class _ReviewBodyState extends ConsumerState<_ReviewBody> {
   /// `M`: a no-op on a photo, same as [_togglePlayPause].
   void _toggleMute() => unawaited(_video?.toggleMute());
 
-  /// `J`/`L`: scrubs by [_scrubStep] from [_lastKnownPosition] — not from
-  /// [VideoPlayback.position] fresh, so two rapid presses accumulate instead
-  /// of racing the player's own update latency (see the field doc) —
-  /// clamped to the clip's own bounds so a held key can't seek past either
-  /// end.
-  void _scrub(Duration delta) {
-    final video = _video;
-    if (video == null) return;
-    final target = _lastKnownPosition + delta;
-    final clamped = target < Duration.zero
-        ? Duration.zero
-        : (video.duration > Duration.zero && target > video.duration
-              ? video.duration
-              : target);
-    _lastKnownPosition = clamped;
-    unawaited(video.seek(clamped));
-  }
+  /// `J`/`L`: a no-op on a photo, same as [_togglePlayPause]. The
+  /// accumulate-from-last-known-position/clamp invariant lives behind
+  /// [VideoPlayback.seekRelative] itself (see ADR-0007).
+  void _scrub(Duration delta) => unawaited(_video?.seekRelative(delta));
 
   void _zoomFit() => _setZoom(1.0);
 
