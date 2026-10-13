@@ -14,8 +14,6 @@ import 'timeline_query.dart';
 
 enum _DateMode { allTime, year, month, custom }
 
-enum _SizeUnit { mb, gb }
-
 const _monthNames = [
   'January',
   'February',
@@ -56,7 +54,7 @@ class _QueryBuilderScreenState extends ConsumerState<QueryBuilderScreen> {
   bool? _favorite;
 
   final _minSizeController = TextEditingController();
-  _SizeUnit _sizeUnit = _SizeUnit.mb;
+  SizeUnit _sizeUnit = SizeUnit.mb;
 
   // Typing a size is the one control here fired on every keystroke rather
   // than a discrete submit/tap - without a debounce, each keystroke would
@@ -90,19 +88,6 @@ class _QueryBuilderScreenState extends ConsumerState<QueryBuilderScreen> {
     super.dispose();
   }
 
-  (DateTime?, DateTime?) get _dateBounds => switch (_dateMode) {
-    _DateMode.allTime => (null, null),
-    _DateMode.year => (DateTime(_year), DateTime(_year + 1)),
-    _DateMode.month => (DateTime(_year, _month), DateTime(_year, _month + 1)),
-    _DateMode.custom => switch (_customRange) {
-      null => (null, null),
-      final range => (
-        range.start,
-        DateTime(range.end.year, range.end.month, range.end.day + 1),
-      ),
-    },
-  };
-
   /// Sets [_year] and keeps every field that displays it in sync, regardless
   /// of which one the Reviewer actually typed into - a year chosen in Year
   /// mode must still show correctly if the Reviewer then switches to Month
@@ -127,30 +112,75 @@ class _QueryBuilderScreenState extends ConsumerState<QueryBuilderScreen> {
     });
   }
 
-  int? get _minFileSizeBytes {
-    final value = num.tryParse(_minSizeController.text.trim());
-    if (value == null || value <= 0) return null;
-    final bytesPerUnit = _sizeUnit == _SizeUnit.mb
-        ? 1024 * 1024
-        : 1024 * 1024 * 1024;
-    return (value * bytesPerUnit).round();
-  }
-
   TimelineQuery _buildQuery(List<String> accountIds) {
-    final (from, to) = _dateBounds;
-    return TimelineQuery(
-      accountIds: accountIds,
-      takenAtFrom: from,
-      takenAtTo: to,
-      inAnyAlbum: _inAnyAlbum,
-      mediaType: _mediaType,
-      includeArchived: _includeArchived,
-      unratedOnly: _unratedOnly,
-      hasPeople: _hasPeople,
-      minFileSizeBytes: _minFileSizeBytes,
-      favorite: _favorite,
-      sortDescending: _sortDescending,
+    final minFileSizeBytes = parseFileSizeBytes(
+      _minSizeController.text,
+      _sizeUnit,
     );
+    return switch (_dateMode) {
+      _DateMode.allTime => TimelineQuery(
+        accountIds: accountIds,
+        inAnyAlbum: _inAnyAlbum,
+        mediaType: _mediaType,
+        includeArchived: _includeArchived,
+        unratedOnly: _unratedOnly,
+        hasPeople: _hasPeople,
+        minFileSizeBytes: minFileSizeBytes,
+        favorite: _favorite,
+        sortDescending: _sortDescending,
+      ),
+      _DateMode.year => TimelineQuery.year(
+        _year,
+        accountIds: accountIds,
+        inAnyAlbum: _inAnyAlbum,
+        mediaType: _mediaType,
+        includeArchived: _includeArchived,
+        unratedOnly: _unratedOnly,
+        hasPeople: _hasPeople,
+        minFileSizeBytes: minFileSizeBytes,
+        favorite: _favorite,
+        sortDescending: _sortDescending,
+      ),
+      _DateMode.month => TimelineQuery.month(
+        _year,
+        _month,
+        accountIds: accountIds,
+        inAnyAlbum: _inAnyAlbum,
+        mediaType: _mediaType,
+        includeArchived: _includeArchived,
+        unratedOnly: _unratedOnly,
+        hasPeople: _hasPeople,
+        minFileSizeBytes: minFileSizeBytes,
+        favorite: _favorite,
+        sortDescending: _sortDescending,
+      ),
+      _DateMode.custom => switch (_customRange) {
+        null => TimelineQuery(
+          accountIds: accountIds,
+          inAnyAlbum: _inAnyAlbum,
+          mediaType: _mediaType,
+          includeArchived: _includeArchived,
+          unratedOnly: _unratedOnly,
+          hasPeople: _hasPeople,
+          minFileSizeBytes: minFileSizeBytes,
+          favorite: _favorite,
+          sortDescending: _sortDescending,
+        ),
+        final range => TimelineQuery.range(
+          range.start,
+          range.end,
+          accountIds: accountIds,
+          inAnyAlbum: _inAnyAlbum,
+          mediaType: _mediaType,
+          includeArchived: _includeArchived,
+          unratedOnly: _unratedOnly,
+          hasPeople: _hasPeople,
+          minFileSizeBytes: minFileSizeBytes,
+          favorite: _favorite,
+          sortDescending: _sortDescending,
+        ),
+      },
+    };
   }
 
   @override
@@ -282,11 +312,11 @@ class _QueryBuilderScreenState extends ConsumerState<QueryBuilderScreen> {
                 ),
               ),
               const SizedBox(width: 12),
-              SegmentedButton<_SizeUnit>(
+              SegmentedButton<SizeUnit>(
                 key: const Key('query-min-size-unit'),
                 segments: const [
-                  ButtonSegment(value: _SizeUnit.mb, label: Text('MB')),
-                  ButtonSegment(value: _SizeUnit.gb, label: Text('GB')),
+                  ButtonSegment(value: SizeUnit.mb, label: Text('MB')),
+                  ButtonSegment(value: SizeUnit.gb, label: Text('GB')),
                 ],
                 selected: {_sizeUnit},
                 onSelectionChanged: (s) =>
