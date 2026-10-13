@@ -920,7 +920,10 @@ class _AssetInfoPanel extends ConsumerWidget {
               'Could not load Albums.',
               key: Key('asset-info-albums-error'),
             ),
-            AsyncData(:final value) => _AlbumList(albums: value),
+            AsyncData(:final value) => _AlbumList(
+              albums: value,
+              viewingAccountId: entry.viewingAccountId,
+            ),
             _ => const LinearProgressIndicator(),
           },
         ],
@@ -1003,9 +1006,14 @@ class _DetailSections extends StatelessWidget {
 }
 
 class _AlbumList extends StatelessWidget {
-  const _AlbumList({required this.albums});
+  const _AlbumList({required this.albums, required this.viewingAccountId});
 
   final List<ImmichAlbumSummary> albums;
+
+  /// The Account whose key [ImmichClient.albumsContaining] was asked with -
+  /// good for every Album it returned, since any member can read a shared
+  /// Album's Assets (including its thumbnail) regardless of who uploaded it.
+  final String viewingAccountId;
 
   @override
   Widget build(BuildContext context) => albums.isEmpty
@@ -1013,8 +1021,67 @@ class _AlbumList extends StatelessWidget {
       : Column(
           key: const Key('asset-info-albums'),
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [for (final album in albums) Text(album.name)],
+          children: [
+            for (final album in albums)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  children: [
+                    _AlbumThumbnail(
+                      viewingAccountId: viewingAccountId,
+                      assetId: album.thumbnailAssetId,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(album.name)),
+                  ],
+                ),
+              ),
+          ],
         );
+}
+
+/// An Album's representative thumbnail in the info panel's Album list, or a
+/// placeholder for an empty Album (no [assetId]) or one that hasn't loaded
+/// yet - the same two cases `album_browser_screen.dart`'s own `_AlbumThumbnail`
+/// handles, at a smaller size to fit this list.
+class _AlbumThumbnail extends ConsumerWidget {
+  const _AlbumThumbnail({required this.viewingAccountId, required this.assetId});
+
+  final String viewingAccountId;
+  final String? assetId;
+
+  static const _size = 40.0;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final assetId = this.assetId;
+    if (assetId == null) return _placeholder(context);
+
+    final thumbnail = ref.watch(thumbnailProvider(viewingAccountId, assetId));
+    return switch (thumbnail) {
+      AsyncData(:final value) => ClipRRect(
+        key: Key('album-thumbnail-$assetId'),
+        borderRadius: BorderRadius.circular(4),
+        child: Image.memory(
+          _asBytes(value),
+          width: _size,
+          height: _size,
+          fit: BoxFit.cover,
+        ),
+      ),
+      _ => _placeholder(context),
+    };
+  }
+
+  Widget _placeholder(BuildContext context) => Container(
+    width: _size,
+    height: _size,
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      borderRadius: BorderRadius.circular(4),
+    ),
+    child: const Icon(Icons.photo_album_outlined, size: 20),
+  );
 }
 
 /// `"1.2 MB"` etc, binary (1024-based) units - matching how Immich's own web

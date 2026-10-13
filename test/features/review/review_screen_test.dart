@@ -421,6 +421,39 @@ void main() {
       },
     );
 
+    testWidgets("shows each Album's thumbnail", (tester) async {
+      final container = await buildContainer();
+      final album = stubAlbum(1);
+      transport.stubJson('/assets/asset-0', {
+        'originalPath': '/photos/asset-0.jpg',
+        'width': 100,
+        'height': 100,
+      });
+      transport.stubJson('/albums', [
+        {
+          'id': 'album-other',
+          'albumName': 'Family holiday',
+          'assetCount': 10,
+          'albumThumbnailAssetId': 'asset-thumb',
+          'createdAt': '2024-01-01T00:00:00.000Z',
+          'updatedAt': '2024-01-01T00:00:00.000Z',
+          'albumUsers': [
+            {'user': michalUser, 'role': 'editor'},
+          ],
+          'shared': false,
+        },
+      ]);
+      transport.stubBytes('/assets/asset-thumb/thumbnail', _onePixelPng);
+
+      await pumpReviewScreen(tester, container, album);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('album-thumbnail-asset-thumb')), findsOne);
+
+      await unmount(tester);
+    });
+
     testWidgets('available for a Timeline Query Source too', (tester) async {
       final container = await buildContainer();
       stubSearch([assetJson(0)]);
