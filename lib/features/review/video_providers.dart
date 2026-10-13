@@ -49,6 +49,14 @@ Future<bool?> videoMutedSetting(Ref ref) =>
 /// How the Review screen builds a [VideoPlayback] for whichever Asset it
 /// lands on. Overridden in tests with a fake factory, since the real one
 /// needs libmpv (see [VideoPlayback]'s own doc comment).
+///
+/// Builds a [VideoPlayback] synchronously - the Review screen calls this
+/// straight from `build()`, which can't await - so this can't itself await
+/// [videoMutedSettingProvider]. `main()` awaits it once before the first
+/// frame instead, so the `.value` read below is never racing the drift read
+/// behind it; `?? defaultVideoMuted` is only a backstop for a context that
+/// skips that warm-up (e.g. a test overriding this provider's dependencies
+/// without going through `main()`).
 @Riverpod(keepAlive: true)
 VideoPlaybackFactory videoPlaybackFactory(Ref ref) {
   final muted = ref.watch(videoMutedSettingProvider).value ?? defaultVideoMuted;

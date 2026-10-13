@@ -3,15 +3,30 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'features/accounts/accounts_screen.dart';
+import 'features/review/video_providers.dart';
 import 'features/shortcuts/shortcuts_screen.dart';
 import 'features/sources/album_browser_screen.dart';
 import 'features/sources/query_builder_screen.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Video review needs libmpv up before any player is built.
   MediaKit.ensureInitialized();
-  runApp(const ProviderScope(child: ImmichSelectorApp()));
+
+  final container = ProviderContainer();
+  // Resolves the Reviewer's configured mute default before the first frame,
+  // so videoPlaybackFactoryProvider's own read of it is never racing the
+  // drift read that backs it — landing on the very first video of a cold
+  // start must honour the real setting, not fall back to defaultVideoMuted
+  // just because the DB hadn't answered yet.
+  await container.read(videoMutedSettingProvider.future);
+
+  runApp(
+    UncontrolledProviderScope(
+      container: container,
+      child: const ImmichSelectorApp(),
+    ),
+  );
 }
 
 class ImmichSelectorApp extends StatelessWidget {
