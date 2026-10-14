@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'features/accounts/accounts_screen.dart';
+import 'features/review/sessions_screen.dart';
 import 'features/review/video_providers.dart';
 import 'features/shortcuts/shortcuts_screen.dart';
 import 'features/sources/album_browser_screen.dart';
@@ -60,9 +61,15 @@ class _HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<_HomeShell> {
+  // Sessions first: "Open Review Sessions are listed on launch" (#9) - it's
+  // what a Reviewer returning to a multi-evening cull wants to land on.
   int _index = 0;
 
   static const _destinations = [
+    NavigationRailDestination(
+      icon: Icon(Icons.list_alt_outlined),
+      label: Text('Sessions'),
+    ),
     NavigationRailDestination(
       icon: Icon(Icons.settings_outlined),
       label: Text('Settings'),
@@ -82,6 +89,7 @@ class _HomeShellState extends State<_HomeShell> {
   ];
 
   static const _screens = [
+    SessionsScreen(),
     AccountsScreen(),
     AlbumBrowserScreen(),
     QueryBuilderScreen(),
