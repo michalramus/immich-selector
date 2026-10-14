@@ -11,6 +11,7 @@ import 'package:immich_selector/features/accounts/accounts_providers.dart';
 import 'package:immich_selector/features/execute/execute_screen.dart';
 import 'package:immich_selector/features/review/review_screen.dart';
 import 'package:immich_selector/features/review/review_session_controller.dart';
+import 'package:immich_selector/features/review/sessions_providers.dart';
 import 'package:immich_selector/features/review/video_playback.dart';
 import 'package:immich_selector/features/review/video_providers.dart';
 import 'package:immich_selector/features/sources/album.dart';
@@ -290,6 +291,61 @@ void main() {
     expect(find.text('Canon EOS R5'), findsOne);
 
     await unmount(tester);
+  });
+
+  group('session diff banner (#9)', () {
+    testWidgets('shows nothing for a brand-new Session', (tester) async {
+      final container = await buildContainer();
+      final album = stubAlbum(3);
+
+      await pumpReviewScreen(tester, container, album);
+
+      expect(find.byKey(const Key('session-diff-banner-text')), findsNothing);
+
+      await unmount(tester);
+    });
+
+    testWidgets(
+      'reports what changed since last open, and dismisses',
+      (tester) async {
+        final container = await buildContainer();
+        final album = Album(
+          id: 'album-1',
+          name: 'Test Album',
+          assetCount: 3,
+          createdAt: DateTime(2024),
+          updatedAt: DateTime(2024),
+          viewingAccountId: 'user-michal',
+          owners: const [owner],
+        );
+        final source = AlbumSource(album);
+
+        // A previous open saw asset-0/1/2.
+        await container
+            .read(sessionsServiceProvider)
+            .sync(source, {'asset-0', 'asset-1', 'asset-2'});
+
+        // This fresh fetch drops asset-2 and adds asset-3.
+        stubSearch([assetJson(0), assetJson(1), assetJson(3)]);
+        for (final i in [0, 1, 3]) {
+          transport.stubBytes('/assets/asset-$i/thumbnail', _onePixelPng);
+        }
+
+        await pumpReviewScreen(tester, container, album);
+
+        expect(
+          find.text('1 new, 1 gone since you last reviewed this.'),
+          findsOne,
+        );
+
+        await tester.tap(find.byKey(const Key('session-diff-banner-dismiss')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('session-diff-banner-text')), findsNothing);
+
+        await unmount(tester);
+      },
+    );
   });
 
   group('Asset info panel (#10)', () {

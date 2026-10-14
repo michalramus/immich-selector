@@ -18,6 +18,7 @@ import 'marks_providers.dart';
 import 'marks_service.dart';
 import 'review_session_controller.dart';
 import 'review_set.dart';
+import 'sessions_service.dart';
 import 'video_playback.dart';
 import 'video_providers.dart';
 
@@ -256,6 +257,11 @@ class _ReviewShell extends ConsumerStatefulWidget {
 }
 
 class _ReviewShellState extends ConsumerState<_ReviewShell> {
+  /// Set once the Reviewer closes the resume banner (#9) - sticky for this
+  /// Session's whole time on screen, not re-shown just because some other,
+  /// unrelated part of [widget.state] changed (a mark, a selection).
+  bool _diffBannerDismissed = false;
+
   @override
   Widget build(BuildContext context) {
     final source = widget.source;
@@ -263,6 +269,12 @@ class _ReviewShellState extends ConsumerState<_ReviewShell> {
     final marks = ref.watch(marksProvider).value ?? const {};
     final counts = computeReviewCounts(state.reviewSet, marks);
     final notifier = ref.read(reviewSessionProvider(source).notifier);
+
+    final diff = state.diff;
+    final showDiffBanner =
+        !_diffBannerDismissed &&
+        diff != null &&
+        (diff.added > 0 || diff.removed > 0);
 
     // The sole Focus/autofocus for this screen — both _ReviewBody's own
     // (zoom-only) CallbackShortcuts and this one share it, since Flutter
@@ -298,37 +310,87 @@ class _ReviewShellState extends ConsumerState<_ReviewShell> {
       // *below* this (and below _ReviewBody's own zoom CallbackShortcuts)
       // for both to be real ancestors of it — see _ReviewBody/_ReviewGrid,
       // each of which owns its own autofocus Focus for exactly that reason.
-      child: Row(
+      child: Column(
         children: [
+          if (showDiffBanner)
+            _SessionDiffBanner(
+              diff: diff,
+              onDismiss: () => setState(() => _diffBannerDismissed = true),
+            ),
           Expanded(
-            child: Column(
+            child: Row(
               children: [
                 Expanded(
-                  child: switch (widget.mode) {
-                    ReviewViewMode.viewer => _ReviewBody(
-                      source: source,
-                      state: state,
-                    ),
-                    ReviewViewMode.grid => _ReviewGrid(source: source, state: state),
-                  },
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: switch (widget.mode) {
+                          ReviewViewMode.viewer => _ReviewBody(
+                            source: source,
+                            state: state,
+                          ),
+                          ReviewViewMode.grid => _ReviewGrid(
+                            source: source,
+                            state: state,
+                          ),
+                        },
+                      ),
+                      // Wrap, not Row: the info panel (#10) can narrow this
+                      // bar's available width enough that a Row would
+                      // overflow rather than show both counts in full.
+                      Wrap(
+                        children: [
+                          _CountsBar(counts: counts),
+                          _SelectionBar(count: state.selectedIndices.length),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-                // Wrap, not Row: the info panel (#10) can narrow this bar's
-                // available width enough that a Row would overflow rather
-                // than show both counts in full.
-                Wrap(
-                  children: [
-                    _CountsBar(counts: counts),
-                    _SelectionBar(count: state.selectedIndices.length),
-                  ],
-                ),
+                if (widget.showInfoPanel) _AssetInfoPanel(entry: state.current),
               ],
             ),
           ),
-          if (widget.showInfoPanel) _AssetInfoPanel(entry: state.current),
         ],
       ),
     );
   }
+}
+
+/// "12 new, 3 gone" on a resumed Session (#9) - what changed in [diff] since
+/// this Session was last opened. Dismissal is owned by the caller
+/// ([_ReviewShellState]), not this widget: it's a one-way "I've seen this"
+/// per Session, not something that reappears on its own.
+class _SessionDiffBanner extends StatelessWidget {
+  const _SessionDiffBanner({required this.diff, required this.onDismiss});
+
+  final SessionDiff diff;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: Theme.of(context).colorScheme.secondaryContainer,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '${diff.added} new, ${diff.removed} gone since you last '
+              'reviewed this.',
+              key: const Key('session-diff-banner-text'),
+            ),
+          ),
+          IconButton(
+            key: const Key('session-diff-banner-dismiss'),
+            icon: const Icon(Icons.close),
+            tooltip: 'Dismiss',
+            onPressed: onDismiss,
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// "`N` selected" — always visible (#5), in both the viewer and the grid, so
