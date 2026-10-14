@@ -70,13 +70,72 @@ class ExecutedSources extends Table {
   Set<Column<Object>> get primaryKey => {sourceKey};
 }
 
-@DriftDatabase(tables: [Settings, Accounts, Marks, ExecutedSources])
+/// One persisted Review Session (#9), keyed by Source identity (ADR-0008's
+/// [Source.executionKey]) rather than a surrogate id — resuming means
+/// reopening the Session for the same Source, not creating a new one.
+@DataClassName('ReviewSessionRow')
+class ReviewSessions extends Table {
+  TextColumn get sourceKey => text()();
+
+  /// The Source's own definition (an `AlbumSource` or `TimelineQuerySource`),
+  /// JSON-encoded, so resuming reconstructs it without re-browsing — "the
+  /// stored Source is its definition, not its results" (CONTEXT.md).
+  TextColumn get sourceJson => text()();
+
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get lastOpenedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {sourceKey};
+}
+
+/// Which Assets a Session last saw — membership only, never Keep/Reviewed
+/// state (that stays in [Marks], global per ADR-0003: Keep is a property of
+/// the Asset, not of one particular pass over it). Diffed against a fresh
+/// fetch on every resume (#9).
+@DataClassName('SessionAssetRow')
+class SessionAssets extends Table {
+  TextColumn get sourceKey => text()();
+  TextColumn get assetId => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {sourceKey, assetId};
+}
+
+/// What changed between a Session's last-seen membership and a fresh fetch
+/// (#9) - the banner "N new, M gone" is built straight from this.
+class SessionSyncResult {
+  const SessionSyncResult({
+    required this.added,
+    required this.removed,
+    required this.isNew,
+  });
+
+  final int added;
+  final int removed;
+
+  /// True when [sourceKey] had no prior [ReviewSessions] row - a brand new
+  /// Session, where every current Asset is trivially "added" and showing
+  /// that as a diff banner would be meaningless.
+  final bool isNew;
+}
+
+@DriftDatabase(
+  tables: [
+    Settings,
+    Accounts,
+    Marks,
+    ExecutedSources,
+    ReviewSessions,
+    SessionAssets,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'immich_selector'));
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -92,6 +151,10 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 5) {
         await m.createTable(executedSources);
+      }
+      if (from < 6) {
+        await m.createTable(reviewSessions);
+        await m.createTable(sessionAssets);
       }
     },
   );
@@ -196,4 +259,126 @@ class AppDatabase extends _$AppDatabase {
           await restoreMark(entry.key, kept: entry.value.kept, reviewed: entry.value.reviewed);
         }
       });
+
+  /// The Marks rows for exactly [assetIds] - narrower than [watchMarks] for
+  /// callers (the Sessions list) that only need a handful of Assets' state,
+  /// not every Mark ever written.
+  Future<List<MarkRow>> marksFor(Set<String> assetIds) {
+    if (assetIds.isEmpty) return Future.value(const []);
+    return (select(marks)..where((m) => m.assetId.isIn(assetIds))).get();
+  }
+
+  /// Every open Review Session - one not yet executed (ADR-0008) - newest
+  /// [ReviewSessionRow.lastOpenedAt] first, for the launch list (#9).
+  Future<List<ReviewSessionRow>> openSessions() async {
+    final executedKeys = (await select(
+      executedSources,
+    ).get()).map((e) => e.sourceKey).toSet();
+    final rows =
+        await (select(reviewSessions)..orderBy([
+              (s) => OrderingTerm(
+                expression: s.lastOpenedAt,
+                mode: OrderingMode.desc,
+              ),
+            ]))
+            .get();
+    return rows.where((r) => !executedKeys.contains(r.sourceKey)).toList();
+  }
+
+  Future<ReviewSessionRow?> sessionRow(String sourceKey) =>
+      (select(
+        reviewSessions,
+      )..where((s) => s.sourceKey.equals(sourceKey))).getSingleOrNull();
+
+  Future<Set<String>> sessionAssetIds(String sourceKey) async {
+    final rows =
+        await (select(
+          sessionAssets,
+        )..where((t) => t.sourceKey.equals(sourceKey))).get();
+    return rows.map((r) => r.assetId).toSet();
+  }
+
+  /// Diffs [currentAssetIds] - a fresh fetch of [sourceKey]'s Source - against
+  /// what it last saw, records the result as the new membership, and upserts
+  /// the Session row itself (creating it on a first open, preserving its
+  /// original [ReviewSessionRow.createdAt] on every later resync). One
+  /// transaction: a Session's row and its membership never drift apart from
+  /// a write that landed only half of it.
+  ///
+  /// Never touches [Marks] - a dropped Asset's mark is simply orphaned until
+  /// either it reappears in some Session's membership or [abandonSession]
+  /// reaps it.
+  Future<SessionSyncResult> syncSession({
+    required String sourceKey,
+    required String sourceJson,
+    required Set<String> currentAssetIds,
+    required DateTime now,
+  }) => transaction(() async {
+    final existing = await sessionRow(sourceKey);
+    final priorIds = existing == null
+        ? const <String>{}
+        : await sessionAssetIds(sourceKey);
+
+    final added = currentAssetIds.difference(priorIds);
+    final removed = priorIds.difference(currentAssetIds);
+
+    await into(reviewSessions).insertOnConflictUpdate(
+      ReviewSessionsCompanion(
+        sourceKey: Value(sourceKey),
+        sourceJson: Value(sourceJson),
+        createdAt: Value(existing?.createdAt ?? now),
+        lastOpenedAt: Value(now),
+      ),
+    );
+
+    if (removed.isNotEmpty) {
+      await (delete(sessionAssets)..where(
+            (t) => t.sourceKey.equals(sourceKey) & t.assetId.isIn(removed),
+          ))
+          .go();
+    }
+    if (added.isNotEmpty) {
+      await batch(
+        (b) => b.insertAll(sessionAssets, [
+          for (final assetId in added)
+            SessionAssetsCompanion.insert(
+              sourceKey: sourceKey,
+              assetId: assetId,
+            ),
+        ]),
+      );
+    }
+
+    return SessionSyncResult(
+      added: added.length,
+      removed: removed.length,
+      isNew: existing == null,
+    );
+  });
+
+  /// Abandons [sourceKey]'s Session: drops its row and membership, then
+  /// deletes every Mark it leaves with no other open Session still
+  /// referencing it - "a pass I regret leaves nothing behind" without
+  /// corrupting a different, still-open Session that happens to share an
+  /// Asset (several Sessions must coexist without interfering, #9).
+  Future<void> abandonSession(String sourceKey) => transaction(() async {
+    final ids = await sessionAssetIds(sourceKey);
+    await (delete(
+      sessionAssets,
+    )..where((t) => t.sourceKey.equals(sourceKey))).go();
+    await (delete(
+      reviewSessions,
+    )..where((s) => s.sourceKey.equals(sourceKey))).go();
+
+    if (ids.isEmpty) return;
+    final stillReferenced =
+        await (selectOnly(sessionAssets, distinct: true)
+              ..addColumns([sessionAssets.assetId])
+              ..where(sessionAssets.assetId.isIn(ids)))
+            .map((row) => row.read(sessionAssets.assetId)!)
+            .get();
+    final orphaned = ids.difference(stillReferenced.toSet());
+    if (orphaned.isEmpty) return;
+    await (delete(marks)..where((m) => m.assetId.isIn(orphaned))).go();
+  });
 }

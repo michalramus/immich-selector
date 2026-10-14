@@ -102,7 +102,7 @@ void main() {
   });
 
   test('opens at the current schema version', () {
-    expect(db.schemaVersion, 5);
+    expect(db.schemaVersion, 6);
   });
 
   group('executed sources', () {
@@ -211,6 +211,154 @@ void main() {
       await db.setKept('asset-1', true);
       await db.setKept('asset-1', false);
       await expectation;
+    });
+  });
+
+  group('review sessions', () {
+    test('a brand new session reports isNew and every current Asset as added', () async {
+      final result = await db.syncSession(
+        sourceKey: 'album:1',
+        sourceJson: '{"type":"album"}',
+        currentAssetIds: {'a', 'b'},
+        now: DateTime(2026, 1, 1),
+      );
+
+      expect(result.isNew, isTrue);
+      expect(result.added, 2);
+      expect(result.removed, 0);
+      expect(await db.sessionAssetIds('album:1'), {'a', 'b'});
+    });
+
+    test('resyncing diffs against what the Session last saw', () async {
+      await db.syncSession(
+        sourceKey: 'album:1',
+        sourceJson: '{}',
+        currentAssetIds: {'a', 'b'},
+        now: DateTime(2026, 1, 1),
+      );
+
+      final result = await db.syncSession(
+        sourceKey: 'album:1',
+        sourceJson: '{}',
+        currentAssetIds: {'b', 'c'},
+        now: DateTime(2026, 1, 2),
+      );
+
+      expect(result.isNew, isFalse);
+      expect(result.added, 1); // c
+      expect(result.removed, 1); // a
+      expect(await db.sessionAssetIds('album:1'), {'b', 'c'});
+    });
+
+    test('resyncing preserves createdAt and bumps lastOpenedAt', () async {
+      await db.syncSession(
+        sourceKey: 'album:1',
+        sourceJson: '{}',
+        currentAssetIds: {'a'},
+        now: DateTime(2026, 1, 1),
+      );
+
+      await db.syncSession(
+        sourceKey: 'album:1',
+        sourceJson: '{"v":2}',
+        currentAssetIds: {'a'},
+        now: DateTime(2026, 1, 5),
+      );
+
+      final row = await db.sessionRow('album:1');
+      expect(row!.createdAt, DateTime(2026, 1, 1));
+      expect(row.lastOpenedAt, DateTime(2026, 1, 5));
+      expect(row.sourceJson, '{"v":2}');
+    });
+
+    test('openSessions excludes an already-executed sourceKey', () async {
+      await db.syncSession(
+        sourceKey: 'album:1',
+        sourceJson: '{}',
+        currentAssetIds: {'a'},
+        now: DateTime(2026, 1, 1),
+      );
+      await db.syncSession(
+        sourceKey: 'album:2',
+        sourceJson: '{}',
+        currentAssetIds: {'b'},
+        now: DateTime(2026, 1, 1),
+      );
+      await db.markExecuted('album:1', DateTime(2026, 1, 2));
+
+      final open = await db.openSessions();
+      expect(open.map((s) => s.sourceKey), ['album:2']);
+    });
+
+    test('openSessions orders newest-opened first', () async {
+      await db.syncSession(
+        sourceKey: 'album:1',
+        sourceJson: '{}',
+        currentAssetIds: {'a'},
+        now: DateTime(2026, 1, 1),
+      );
+      await db.syncSession(
+        sourceKey: 'album:2',
+        sourceJson: '{}',
+        currentAssetIds: {'b'},
+        now: DateTime(2026, 1, 3),
+      );
+
+      final open = await db.openSessions();
+      expect(open.map((s) => s.sourceKey), ['album:2', 'album:1']);
+    });
+
+    test('abandonSession deletes marks exclusive to it', () async {
+      await db.syncSession(
+        sourceKey: 'album:1',
+        sourceJson: '{}',
+        currentAssetIds: {'a'},
+        now: DateTime(2026, 1, 1),
+      );
+      await db.setKept('a', true);
+
+      await db.abandonSession('album:1');
+
+      expect(await db.sessionRow('album:1'), isNull);
+      expect(await db.sessionAssetIds('album:1'), isEmpty);
+      expect(await db.watchMarks().first, isEmpty);
+    });
+
+    test('abandonSession preserves marks still referenced by another open session', () async {
+      await db.syncSession(
+        sourceKey: 'album:1',
+        sourceJson: '{}',
+        currentAssetIds: {'shared'},
+        now: DateTime(2026, 1, 1),
+      );
+      await db.syncSession(
+        sourceKey: 'album:2',
+        sourceJson: '{}',
+        currentAssetIds: {'shared'},
+        now: DateTime(2026, 1, 1),
+      );
+      await db.setKept('shared', true);
+
+      await db.abandonSession('album:1');
+
+      expect(await db.sessionRow('album:1'), isNull);
+      final row = (await db.watchMarks().first).single;
+      expect(row.assetId, 'shared');
+      expect(row.kept, isTrue);
+    });
+
+    test('marksFor returns only the requested rows', () async {
+      await db.setKept('a', true);
+      await db.setKept('b', true);
+
+      final rows = await db.marksFor({'a'});
+      expect(rows.map((r) => r.assetId), ['a']);
+    });
+
+    test('marksFor of an empty set returns nothing', () async {
+      await db.setKept('a', true);
+
+      expect(await db.marksFor(const {}), isEmpty);
     });
   });
 
