@@ -71,16 +71,16 @@ class _HomeShellState extends State<_HomeShell> {
       label: Text('Sessions'),
     ),
     NavigationRailDestination(
-      icon: Icon(Icons.settings_outlined),
-      label: Text('Settings'),
-    ),
-    NavigationRailDestination(
       icon: Icon(Icons.photo_album_outlined),
       label: Text('Albums'),
     ),
     NavigationRailDestination(
       icon: Icon(Icons.filter_alt_outlined),
       label: Text('Timeline Query'),
+    ),
+    NavigationRailDestination(
+      icon: Icon(Icons.settings_outlined),
+      label: Text('Settings'),
     ),
     NavigationRailDestination(
       icon: Icon(Icons.keyboard_outlined),
@@ -90,9 +90,9 @@ class _HomeShellState extends State<_HomeShell> {
 
   static const _screens = [
     SessionsScreen(),
-    AccountsScreen(),
     AlbumBrowserScreen(),
     QueryBuilderScreen(),
+    AccountsScreen(),
     ShortcutsScreen(),
   ];
 
