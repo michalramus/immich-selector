@@ -965,8 +965,11 @@ void main() {
     });
 
     test(
-      'resuming lands on the first Unreviewed entry, not the beginning',
+      'resuming always lands at the start, not the first Unreviewed entry',
       () async {
+        // Landing on an entry starts Dwelling it (ADR-0004); jumping
+        // straight to "first Unreviewed" would make merely resuming/opening
+        // a Session silently Discard whatever that entry turned out to be.
         final album = stubAlbum(5);
         final notifier = container.read(reviewSessionProvider(album).notifier);
         await container.read(reviewSessionProvider(album).future);
@@ -976,25 +979,6 @@ void main() {
 
         container.invalidate(reviewSessionProvider(album));
         stubAssets([0, 1, 2, 3, 4]);
-
-        final state = await container.read(reviewSessionProvider(album).future);
-
-        expect(state.currentIndex, 2);
-      },
-    );
-
-    test(
-      'resuming lands at 0 once every entry is already Reviewed',
-      () async {
-        final album = stubAlbum(2);
-        final notifier = container.read(reviewSessionProvider(album).notifier);
-        await container.read(reviewSessionProvider(album).future);
-        await notifier.toggleKeep();
-        await notifier.next();
-        await notifier.toggleKeep();
-
-        container.invalidate(reviewSessionProvider(album));
-        stubAssets([0, 1]);
 
         final state = await container.read(reviewSessionProvider(album).future);
 

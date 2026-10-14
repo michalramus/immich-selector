@@ -12,7 +12,6 @@ import '../sources/album.dart';
 import '../sources/source.dart';
 import 'dwell_tracker.dart';
 import 'marks_providers.dart';
-import 'marks_service.dart';
 import 'review_set.dart';
 import 'review_set_builder.dart';
 import 'sessions_providers.dart';
@@ -339,26 +338,22 @@ class ReviewSession extends _$ReviewSession {
         .read(sessionsServiceProvider)
         .sync(source, currentAssetIds);
 
-    // Resuming lands on the first thing still worth looking at, not back at
-    // the start - otherwise "resume" would only carry marks forward while
-    // making the Reviewer re-scroll past work already done. A no-op for a
-    // fresh Session, where index 0 already is the first Unreviewed entry.
-    final startIndex = _firstUnreviewedIndex(
-      reviewSet,
-      ref.read(marksServiceProvider),
-    );
-
+    // Always opens at the start, same as a fresh Session - not at the first
+    // Unreviewed entry. Landing on one deliberately starts Dwelling it (the
+    // DwellTracker call right below), and that entry is by definition not
+    // yet Reviewed; `N` is already the Reviewer's own way to jump to the
+    // next Unreviewed one when they actually want to.
     if (!reviewSet.isEmpty) {
-      _dwell.currentChangedTo(reviewSet.entries[startIndex].assetId);
+      _dwell.currentChangedTo(reviewSet.entries[0].assetId);
     }
 
     // Best-effort: the initial screen shouldn't wait on this, and a failed
     // prefetch only costs later speed, never correctness.
-    unawaited(_prefetch(reviewSet, startIndex - 1, ReviewDirection.forward));
+    unawaited(_prefetch(reviewSet, -1, ReviewDirection.forward));
 
     return ReviewSessionState(
       reviewSet: reviewSet,
-      currentIndex: startIndex,
+      currentIndex: 0,
       owners: owners,
       diff: diff,
     );
@@ -607,14 +602,4 @@ Future<(List<ImmichAsset>, Map<String, int>)> _fetchAll({
     counts[accountId] = collected.length;
   }
   return (assets, counts);
-}
-
-/// The index of [reviewSet]'s first Unreviewed entry, or `0` if the Review
-/// Set is empty or every entry is already Reviewed - where a resumed Session
-/// (or a fresh one, trivially) actually lands (#9).
-int _firstUnreviewedIndex(ReviewSet reviewSet, MarksService marksService) {
-  for (var i = 0; i < reviewSet.length; i++) {
-    if (!marksService.stateOf(reviewSet.entries[i].assetId).reviewed) return i;
-  }
-  return 0;
 }
