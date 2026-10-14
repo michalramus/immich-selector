@@ -13,6 +13,13 @@ class Owner {
     required this.hasAccount,
   });
 
+  factory Owner.fromJson(Map<String, Object?> json) => Owner(
+    id: json['id']! as String,
+    displayName: json['displayName']! as String,
+    assetCount: json['assetCount']! as int,
+    hasAccount: json['hasAccount']! as bool,
+  );
+
   /// The Immich user id. Also what an Asset's Owner is matched against.
   final String id;
 
@@ -33,6 +40,13 @@ class Owner {
 
   @override
   String toString() => 'Owner($displayName: $assetCount)';
+
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'displayName': displayName,
+    'assetCount': assetCount,
+    'hasAccount': hasAccount,
+  };
 }
 
 /// An Immich Album as this app's Album browser shows it: metadata and a
@@ -51,6 +65,25 @@ class Album {
     this.endDate,
     this.thumbnailAssetId,
   });
+
+  factory Album.fromJson(Map<String, Object?> json) => Album(
+    id: json['id']! as String,
+    name: json['name']! as String,
+    assetCount: json['assetCount']! as int,
+    createdAt: DateTime.parse(json['createdAt']! as String),
+    updatedAt: DateTime.parse(json['updatedAt']! as String),
+    startDate: json['startDate'] == null
+        ? null
+        : DateTime.parse(json['startDate']! as String),
+    endDate: json['endDate'] == null
+        ? null
+        : DateTime.parse(json['endDate']! as String),
+    thumbnailAssetId: json['thumbnailAssetId'] as String?,
+    viewingAccountId: json['viewingAccountId']! as String,
+    owners: (json['owners']! as List<Object?>)
+        .map((owner) => Owner.fromJson(owner! as Map<String, Object?>))
+        .toList(),
+  );
 
   final String id;
   final String name;
@@ -115,6 +148,24 @@ class Album {
 
   @override
   String toString() => 'Album($name, $assetCount assets)';
+
+  /// This Album's full definition, for persisting a Review Session's Source
+  /// (#9) - the whole object as currently constructed, owners included, not
+  /// just its id: [ReviewSession.build] already treats this object (not a
+  /// re-fetch) as the source of truth for `owners`/counts, so persisting
+  /// anything less would be a regression, not a simplification.
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'name': name,
+    'assetCount': assetCount,
+    'createdAt': createdAt.toIso8601String(),
+    'updatedAt': updatedAt.toIso8601String(),
+    'startDate': startDate?.toIso8601String(),
+    'endDate': endDate?.toIso8601String(),
+    'thumbnailAssetId': thumbnailAssetId,
+    'viewingAccountId': viewingAccountId,
+    'owners': owners.map((owner) => owner.toJson()).toList(),
+  };
 }
 
 bool _listEquals(List<Object?> a, List<Object?> b) {

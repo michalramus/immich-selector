@@ -4,6 +4,37 @@ import 'package:immich_selector/core/immich/search.dart';
 import 'package:immich_selector/features/sources/timeline_query.dart';
 
 void main() {
+  group('TimelineQuery.toJson/fromJson', () {
+    test('round-trips every field, persisted Source definition (#9)', () {
+      final query = TimelineQuery(
+        accountIds: const ['user-michal', 'user-wife'],
+        takenAtFrom: DateTime(2020, 1, 1),
+        takenAtTo: DateTime(2021, 1, 1),
+        inAnyAlbum: false,
+        mediaType: AssetType.video,
+        includeArchived: true,
+        unratedOnly: true,
+        hasPeople: true,
+        minFileSizeBytes: 1024,
+        favorite: false,
+        sortDescending: true,
+      );
+
+      final restored = TimelineQuery.fromJson(query.toJson());
+
+      expect(restored, query);
+    });
+
+    test('round-trips every field at its absent/default value', () {
+      const query = TimelineQuery(accountIds: ['user-michal']);
+
+      final restored = TimelineQuery.fromJson(query.toJson());
+
+      expect(restored, query);
+    });
+  });
+
+
   group('TimelineQuery.year', () {
     test('bounds the whole year, exclusive upper bound', () {
       final query = TimelineQuery.year(2020, accountIds: const ['user-michal']);

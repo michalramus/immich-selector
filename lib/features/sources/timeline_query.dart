@@ -56,6 +56,22 @@ class TimelineQuery {
     this.sortDescending = false,
   });
 
+  factory TimelineQuery.fromJson(Map<String, Object?> json) => TimelineQuery(
+    accountIds: (json['accountIds']! as List<Object?>).cast<String>(),
+    takenAtFrom: _parseNullableDate(json['takenAtFrom']),
+    takenAtTo: _parseNullableDate(json['takenAtTo']),
+    inAnyAlbum: json['inAnyAlbum'] as bool?,
+    mediaType: json['mediaType'] == null
+        ? null
+        : AssetType.values.byName(json['mediaType']! as String),
+    includeArchived: json['includeArchived']! as bool,
+    unratedOnly: json['unratedOnly']! as bool,
+    hasPeople: json['hasPeople'] as bool?,
+    minFileSizeBytes: json['minFileSizeBytes'] as int?,
+    favorite: json['favorite'] as bool?,
+    sortDescending: json['sortDescending']! as bool,
+  );
+
   /// Everything from [year] - [takenAtTo] is the exclusive start of the next
   /// year, not Dec 31, so a plain capture-time comparison never misses the
   /// last moment of the year.
@@ -217,6 +233,24 @@ class TimelineQuery {
     'accountIds': [...accountIds]..sort(),
   });
 
+  /// This query's full definition, for persisting a Review Session's Source
+  /// (#9) - unlike [executionKey] this keeps [sortDescending] and
+  /// [accountIds]' original order, since it has to reconstruct an equal
+  /// [TimelineQuery] via [fromJson], not just identify one.
+  Map<String, Object?> toJson() => {
+    'takenAtFrom': takenAtFrom?.toIso8601String(),
+    'takenAtTo': takenAtTo?.toIso8601String(),
+    'inAnyAlbum': inAnyAlbum,
+    'mediaType': mediaType?.name,
+    'includeArchived': includeArchived,
+    'unratedOnly': unratedOnly,
+    'hasPeople': hasPeople,
+    'minFileSizeBytes': minFileSizeBytes,
+    'favorite': favorite,
+    'sortDescending': sortDescending,
+    'accountIds': accountIds,
+  };
+
   /// A human-readable label for the Review Set's screen title.
   ///
   /// Recognises the clean year/month shapes [TimelineQuery.year]/
@@ -289,6 +323,9 @@ class TimelineQuery {
   @override
   String toString() => 'TimelineQuery($title, accounts: $accountIds)';
 }
+
+DateTime? _parseNullableDate(Object? value) =>
+    value == null ? null : DateTime.parse(value as String);
 
 /// Which Accounts a query covers is a set, not a sequence — the Query
 /// Builder derives [accountIds] from a `Set` of checkboxes, so two queries
