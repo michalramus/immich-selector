@@ -189,6 +189,16 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
             tooltip: 'Toggle Asset info panel (I)',
             onPressed: _toggleInfoPanel,
           ),
+          IconButton(
+            key: const Key('open-execute-button'),
+            icon: const Icon(Icons.fact_check_outlined),
+            tooltip: 'Execute (⌘↵)',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => ExecuteScreen(source: source),
+              ),
+            ),
+          ),
         ],
       ),
       body: switch (session) {

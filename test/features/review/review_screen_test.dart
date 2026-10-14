@@ -744,6 +744,21 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('the AppBar Execute button opens the Execute screen', (
+    tester,
+  ) async {
+    final container = await buildContainer();
+    final album = stubAlbum(3);
+    await pumpReviewScreen(tester, container, album);
+
+    await tester.tap(find.byKey(const Key('open-execute-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ExecuteScreen), findsOne);
+
+    await unmount(tester);
+  });
+
   testWidgets(
     'live counts reflect Keep and Dwell-earned Discard as they happen',
     (tester) async {
