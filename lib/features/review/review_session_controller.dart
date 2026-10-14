@@ -334,9 +334,16 @@ class ReviewSession extends _$ReviewSession {
     final currentAssetIds = {
       for (final entry in reviewSet.entries) entry.assetId,
     };
-    final diff = await ref
-        .read(sessionsServiceProvider)
-        .sync(source, currentAssetIds);
+    SessionDiff? diff;
+    try {
+      diff = await ref.read(sessionsServiceProvider).sync(source, currentAssetIds);
+    } catch (_) {
+      // Best-effort, like the prefetch below: this bookkeeping write failing
+      // (a locked local DB, disk full) must not turn an Asset fetch that
+      // already succeeded into a hard error - it only costs this open's
+      // resume banner and the next one's diff baseline.
+      diff = null;
+    }
 
     // Always opens at the start, same as a fresh Session - not at the first
     // Unreviewed entry. Landing on one deliberately starts Dwelling it (the

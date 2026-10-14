@@ -56,28 +56,41 @@ class SessionsService {
 
   /// Every open Session (not yet executed), newest-opened first, with live
   /// Keep/Discard/Unreviewed counts over its current membership.
+  ///
+  /// Each row's work runs concurrently via [Future.wait] rather than one
+  /// sequential DB round-trip at a time, and a row that fails to decode (a
+  /// future field rename, a corrupted write) is dropped rather than
+  /// blanking every other, healthy Session out of the list.
   Future<List<SessionSummary>> openSessions() async {
     final rows = await _db.openSessions();
-    final summaries = <SessionSummary>[];
-    for (final row in rows) {
+    final summaries = await Future.wait(rows.map(_summaryFor));
+    return [for (final summary in summaries) ?summary];
+  }
+
+  Future<SessionSummary?> _summaryFor(ReviewSessionRow row) async {
+    try {
       final assetIds = await _db.sessionAssetIds(row.sourceKey);
       final markRows = await _db.marksFor(assetIds);
       final marks = {
         for (final mark in markRows)
           mark.assetId: MarkState(kept: mark.kept, reviewed: mark.reviewed),
       };
-      summaries.add(
-        SessionSummary(
-          source: Source.fromJson(
-            jsonDecode(row.sourceJson) as Map<String, Object?>,
-          ),
-          createdAt: row.createdAt,
-          lastOpenedAt: row.lastOpenedAt,
-          counts: reviewCountsFor(assetIds, marks),
+      return SessionSummary(
+        source: Source.fromJson(
+          jsonDecode(row.sourceJson) as Map<String, Object?>,
         ),
+        createdAt: row.createdAt,
+        lastOpenedAt: row.lastOpenedAt,
+        counts: reviewCountsFor(assetIds, marks),
       );
+    } catch (_) {
+      // A field rename, an enum value `AssetType.values.byName` no longer
+      // recognises, a partially-written row - whatever broke decoding this
+      // one Session must not blank every other, healthy Session out of the
+      // list (could as easily be a TypeError from a bad cast as an
+      // Exception, so this is deliberately not narrowed to `on Exception`).
+      return null;
     }
-    return summaries;
   }
 
   /// Abandons [source]'s Session: "a pass I regret leaves nothing behind" -

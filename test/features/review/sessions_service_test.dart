@@ -72,6 +72,25 @@ void main() {
     test('is empty when nothing has ever been synced', () async {
       expect(await service.openSessions(), isEmpty);
     });
+
+    test('a row that fails to decode is dropped, not fatal to the rest', () async {
+      await service.sync(album('1'), {'a'});
+      await db.syncSession(
+        sourceKey: 'bogus',
+        sourceJson: 'not valid json at all',
+        currentAssetIds: {'z'},
+        now: DateTime(2026, 1, 1),
+      );
+      await service.sync(album('2'), {'b'});
+
+      final sessions = await service.openSessions();
+
+      expect(
+        sessions.map((s) => s.source.executionKey),
+        containsAll(['album:1', 'album:2']),
+      );
+      expect(sessions, hasLength(2));
+    });
   });
 
   group('abandon', () {

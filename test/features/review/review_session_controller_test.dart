@@ -9,6 +9,8 @@ import 'package:immich_selector/features/accounts/accounts_providers.dart';
 import 'package:immich_selector/features/review/marks_providers.dart';
 import 'package:immich_selector/features/review/marks_service.dart';
 import 'package:immich_selector/features/review/review_session_controller.dart';
+import 'package:immich_selector/features/review/sessions_providers.dart';
+import 'package:immich_selector/features/review/sessions_service.dart';
 import 'package:immich_selector/features/sources/album.dart';
 import 'package:immich_selector/features/sources/source.dart';
 import 'package:immich_selector/features/sources/timeline_query.dart';
@@ -985,5 +987,46 @@ void main() {
         expect(state.currentIndex, 0);
       },
     );
+
+    test(
+      'a sync failure does not block getting into an otherwise-successful fetch',
+      () async {
+        final failingContainer = ProviderContainer(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            immichClientFactoryProvider.overrideWithValue(
+              (baseUrl) => ImmichClient(baseUrl: baseUrl, transport: transport),
+            ),
+            diskImageCacheProvider.overrideWith(
+              (ref) async => InMemoryImageCache(),
+            ),
+            sessionsServiceProvider.overrideWithValue(
+              _ThrowingSessionsService(database: db),
+            ),
+          ],
+        );
+        addTearDown(failingContainer.dispose);
+
+        final album = stubAlbum(3);
+
+        final state = await failingContainer.read(
+          reviewSessionProvider(album).future,
+        );
+
+        expect(state.reviewSet.length, 3);
+        expect(state.diff, isNull);
+      },
+    );
   });
+}
+
+/// A stand-in for a sync failure (a locked local DB, disk full) - proves
+/// [ReviewSession.build] stays resilient to it rather than turning an Asset
+/// fetch that already succeeded into a hard error.
+class _ThrowingSessionsService extends SessionsService {
+  _ThrowingSessionsService({required super.database});
+
+  @override
+  Future<SessionDiff?> sync(Source source, Set<String> currentAssetIds) =>
+      throw StateError('simulated sync failure');
 }
