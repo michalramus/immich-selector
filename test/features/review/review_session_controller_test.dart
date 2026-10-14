@@ -907,4 +907,99 @@ void main() {
       },
     );
   });
+
+  group('resume and diff (#9)', () {
+    void stubAssets(List<int> indices, {String albumId = 'album-resume'}) =>
+        transport.stubJson('/search/metadata', {
+          'assets': {
+            'items': indices.map(assetJson).toList(),
+            'count': indices.length,
+            'total': indices.length,
+            'nextCursor': null,
+          },
+          'albums': {'items': <Object?>[], 'count': 0, 'total': 0},
+        });
+
+    test('a brand-new Session has no diff', () async {
+      final album = stubAlbum(3);
+
+      final state = await container.read(reviewSessionProvider(album).future);
+
+      expect(state.diff, isNull);
+    });
+
+    test(
+      'resuming reports what was added and removed since the last open',
+      () async {
+        final album = stubAlbum(3); // asset-0, asset-1, asset-2
+        await container.read(reviewSessionProvider(album).future);
+        container.invalidate(reviewSessionProvider(album));
+
+        stubAssets([0, 1, 3]); // asset-2 gone, asset-3 new
+
+        final state = await container.read(reviewSessionProvider(album).future);
+
+        expect(state.diff, isNotNull);
+        expect(state.diff!.added, 1);
+        expect(state.diff!.removed, 1);
+        expect(
+          state.reviewSet.entries.map((e) => e.assetId),
+          ['asset-0', 'asset-1', 'asset-3'],
+        );
+      },
+    );
+
+    test('marks survive a resume even as the set changes around them', () async {
+      final album = stubAlbum(3);
+      final notifier = container.read(reviewSessionProvider(album).notifier);
+      await container.read(reviewSessionProvider(album).future);
+      await notifier.toggleKeep(); // Keeps asset-0
+
+      container.invalidate(reviewSessionProvider(album));
+      stubAssets([0, 1]); // asset-2 dropped, nothing new
+
+      await container.read(reviewSessionProvider(album).future);
+
+      final mark = container.read(marksServiceProvider).stateOf('asset-0');
+      expect(mark.kept, isTrue);
+    });
+
+    test(
+      'resuming lands on the first Unreviewed entry, not the beginning',
+      () async {
+        final album = stubAlbum(5);
+        final notifier = container.read(reviewSessionProvider(album).notifier);
+        await container.read(reviewSessionProvider(album).future);
+        await notifier.toggleKeep(); // reviews asset-0
+        await notifier.next();
+        await notifier.toggleKeep(); // reviews asset-1
+
+        container.invalidate(reviewSessionProvider(album));
+        stubAssets([0, 1, 2, 3, 4]);
+
+        final state = await container.read(reviewSessionProvider(album).future);
+
+        expect(state.currentIndex, 2);
+      },
+    );
+
+    test(
+      'resuming lands at 0 once every entry is already Reviewed',
+      () async {
+        final album = stubAlbum(2);
+        final notifier = container.read(reviewSessionProvider(album).notifier);
+        await container.read(reviewSessionProvider(album).future);
+        await notifier.toggleKeep();
+        await notifier.next();
+        await notifier.toggleKeep();
+
+        container.invalidate(reviewSessionProvider(album));
+        stubAssets([0, 1]);
+
+        final state = await container.read(reviewSessionProvider(album).future);
+
+        expect(state.currentIndex, 0);
+      },
+    );
+  });
 }

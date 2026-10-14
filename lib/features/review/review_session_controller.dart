@@ -12,8 +12,11 @@ import '../sources/album.dart';
 import '../sources/source.dart';
 import 'dwell_tracker.dart';
 import 'marks_providers.dart';
+import 'marks_service.dart';
 import 'review_set.dart';
 import 'review_set_builder.dart';
+import 'sessions_providers.dart';
+import 'sessions_service.dart';
 
 part 'review_session_controller.g.dart';
 
@@ -40,6 +43,7 @@ class ReviewSessionState {
     required this.currentIndex,
     required this.owners,
     this.lastDirection,
+    this.diff,
     Set<int>? selectedIndices,
     int? anchorIndex,
   }) : selectedIndices = selectedIndices ?? {currentIndex},
@@ -49,6 +53,13 @@ class ReviewSessionState {
   final int currentIndex;
   final List<Owner> owners;
   final ReviewDirection? lastDirection;
+
+  /// What changed since this Session was last opened (#9) - null for a
+  /// brand-new Session, where there's nothing to diff against. Fixed for the
+  /// lifetime of this provider instance; it describes what happened between
+  /// the previous close and this open, not a live count that moves as the
+  /// Reviewer marks things now.
+  final SessionDiff? diff;
 
   /// The Assets selected together with the current position (#5) — shared by
   /// the viewer and the grid, so switching between them never loses it.
@@ -86,6 +97,7 @@ class ReviewSessionState {
         currentIndex: newIndex,
         owners: owners,
         lastDirection: direction,
+        diff: diff,
         selectedIndices: {newIndex},
         anchorIndex: newIndex,
       );
@@ -100,6 +112,7 @@ class ReviewSessionState {
       currentIndex: newIndex,
       owners: owners,
       lastDirection: direction,
+      diff: diff,
       selectedIndices: {for (var i = lower; i <= upper; i++) i},
       anchorIndex: anchorIndex,
     );
@@ -138,6 +151,7 @@ class ReviewSessionState {
       currentIndex: newCurrent,
       owners: owners,
       lastDirection: direction,
+      diff: diff,
       selectedIndices: next,
       anchorIndex: index,
     );
@@ -149,6 +163,7 @@ class ReviewSessionState {
     currentIndex: currentIndex,
     owners: owners,
     lastDirection: lastDirection,
+    diff: diff,
     selectedIndices: {for (var i = 0; i < reviewSet.length; i++) i},
     anchorIndex: anchorIndex,
   );
@@ -164,6 +179,7 @@ class ReviewSessionState {
     currentIndex: current,
     owners: owners,
     lastDirection: direction,
+    diff: diff,
     selectedIndices: indices,
     anchorIndex: current,
   );
@@ -314,18 +330,37 @@ class ReviewSession extends _$ReviewSession {
       descending: descending,
     );
 
+    // Diffs this fresh fetch against what the Session last saw (#9) - null
+    // on a first-ever open, since there's nothing yet to diff against.
+    final currentAssetIds = {
+      for (final entry in reviewSet.entries) entry.assetId,
+    };
+    final diff = await ref
+        .read(sessionsServiceProvider)
+        .sync(source, currentAssetIds);
+
+    // Resuming lands on the first thing still worth looking at, not back at
+    // the start - otherwise "resume" would only carry marks forward while
+    // making the Reviewer re-scroll past work already done. A no-op for a
+    // fresh Session, where index 0 already is the first Unreviewed entry.
+    final startIndex = _firstUnreviewedIndex(
+      reviewSet,
+      ref.read(marksServiceProvider),
+    );
+
     if (!reviewSet.isEmpty) {
-      _dwell.currentChangedTo(reviewSet.entries[0].assetId);
+      _dwell.currentChangedTo(reviewSet.entries[startIndex].assetId);
     }
 
     // Best-effort: the initial screen shouldn't wait on this, and a failed
     // prefetch only costs later speed, never correctness.
-    unawaited(_prefetch(reviewSet, -1, ReviewDirection.forward));
+    unawaited(_prefetch(reviewSet, startIndex - 1, ReviewDirection.forward));
 
     return ReviewSessionState(
       reviewSet: reviewSet,
-      currentIndex: 0,
+      currentIndex: startIndex,
       owners: owners,
+      diff: diff,
     );
   }
 
@@ -572,4 +607,14 @@ Future<(List<ImmichAsset>, Map<String, int>)> _fetchAll({
     counts[accountId] = collected.length;
   }
   return (assets, counts);
+}
+
+/// The index of [reviewSet]'s first Unreviewed entry, or `0` if the Review
+/// Set is empty or every entry is already Reviewed - where a resumed Session
+/// (or a fresh one, trivially) actually lands (#9).
+int _firstUnreviewedIndex(ReviewSet reviewSet, MarksService marksService) {
+  for (var i = 0; i < reviewSet.length; i++) {
+    if (!marksService.stateOf(reviewSet.entries[i].assetId).reviewed) return i;
+  }
+  return 0;
 }
