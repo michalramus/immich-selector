@@ -32,12 +32,18 @@ class ReviewCounts {
   final int unreviewed;
 }
 
-ReviewCounts computeReviewCounts(ReviewSet reviewSet, Map<String, MarkState> marks) {
+ReviewCounts computeReviewCounts(ReviewSet reviewSet, Map<String, MarkState> marks) =>
+    reviewCountsFor(reviewSet.entries.map((entry) => entry.assetId), marks);
+
+/// Same tally as [computeReviewCounts], over bare Asset ids rather than a
+/// full [ReviewSet] - what the Sessions list (#9) needs for progress counts
+/// without reconstructing a Review Set just to read them.
+ReviewCounts reviewCountsFor(Iterable<String> assetIds, Map<String, MarkState> marks) {
   var kept = 0;
   var discarded = 0;
   var unreviewed = 0;
-  for (final entry in reviewSet.entries) {
-    final mark = marks[entry.assetId] ?? MarkState.unreviewed;
+  for (final assetId in assetIds) {
+    final mark = marks[assetId] ?? MarkState.unreviewed;
     if (!mark.reviewed) {
       unreviewed++;
     } else if (mark.kept) {
