@@ -245,6 +245,34 @@ void main() {
     },
   );
 
+  testWidgets(
+    "the confirm dialog's counts include Assets promoted by Treat as "
+    'Discard, not just the pre-toggle Discard count',
+    (tester) async {
+      final source = stubAlbum(3);
+      pin(source);
+      await markDiscard(['asset-0']); // 1 real Discard; asset-1/2 Unreviewed.
+
+      await pumpExecuteScreen(tester, source);
+      await tester.tap(find.byKey(const Key('execute-treat-unreviewed-as-discard-button')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('execute-run-button')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          'This moves 3 Asset(s) to Trash across 1 Owner(s), each using '
+          "that Owner's own Account. This cannot be undone from within "
+          'this app.',
+        ),
+        findsOne,
+        reason: 'the 2 promoted Unreviewed Assets must be counted alongside '
+            'the 1 pre-existing Discard, not understated as just 1',
+      );
+    },
+  );
+
   testWidgets('"Review them" pops back to whatever is underneath', (tester) async {
     final source = stubAlbum(3);
     pin(source);

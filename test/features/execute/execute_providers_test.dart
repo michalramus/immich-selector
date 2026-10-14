@@ -168,4 +168,51 @@ void main() {
       );
     },
   );
+
+  test(
+    'a provider throwing before service.run() is called still lands in '
+    'ExecuteRunFailed, not an uncaught error',
+    () async {
+      // A deliberately unconfigured server - executeServiceProvider's own
+      // "No server configured" StateError is read inside _run's try block
+      // (ahead of reviewSessionProvider, which is never reached here), so
+      // this exercises the real throw this fix guards against rather than a
+      // synthetic one.
+      final freshDb = AppDatabase(NativeDatabase.memory());
+      addTearDown(freshDb.close);
+      final freshContainer = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(freshDb),
+          immichClientFactoryProvider.overrideWithValue(
+            (baseUrl) => ImmichClient(baseUrl: baseUrl, transport: transport),
+          ),
+          diskImageCacheProvider.overrideWith((ref) async => InMemoryImageCache()),
+        ],
+      );
+      addTearDown(freshContainer.dispose);
+
+      final source = AlbumSource(
+        Album(
+          id: 'album-unconfigured',
+          name: 'Unconfigured',
+          assetCount: 0,
+          createdAt: DateTime(2024),
+          updatedAt: DateTime(2024),
+          viewingAccountId: 'user-michal',
+          owners: const [owner],
+        ),
+      );
+      freshContainer.listen(executeRunControllerProvider(source), (_, _) {});
+
+      final notifier = freshContainer.read(
+        executeRunControllerProvider(source).notifier,
+      );
+      await notifier.runDryRun();
+
+      expect(
+        freshContainer.read(executeRunControllerProvider(source)),
+        isA<ExecuteRunFailed>(),
+      );
+    },
+  );
 }

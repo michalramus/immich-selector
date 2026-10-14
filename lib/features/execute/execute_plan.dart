@@ -33,8 +33,14 @@ class OwnerPlanBreakdown {
       other.unreviewed == unreviewed;
 
   @override
-  int get hashCode =>
-      Object.hash(ownerId, displayName, hasAccount, kept, discarded, unreviewed);
+  int get hashCode => Object.hash(
+    ownerId,
+    displayName,
+    hasAccount,
+    kept,
+    discarded,
+    unreviewed,
+  );
 
   @override
   String toString() =>
@@ -163,6 +169,75 @@ ExecutePlan buildExecutePlan({
     deletableByOwner: deletableByOwner,
     lockedEntries: lockedEntries,
     unreviewedEntries: unreviewedEntries,
+  );
+}
+
+/// What [plan] would become if every currently-Unreviewed entry were instead
+/// a Discard - what a real run with `treatUnreviewedAsDiscard: true` actually
+/// acts on. [ExecuteService.run] applies that promotion itself, after a
+/// confirm dialog built from the raw [plan] would already be showing - this
+/// is what lets such a dialog preview the real scope instead of understating
+/// it.
+///
+/// Every [plan.owners] entry already has a row for any Owner who contributed
+/// an Unreviewed Asset (`buildExecutePlan`'s one pass over the Review Set
+/// counts Unreviewed the same as Kept/Discarded), so folding
+/// [ExecutePlan.unreviewedEntries] in needs no new Owner lookup - just the
+/// `hasAccount` each row already carries.
+ExecutePlan withUnreviewedTreatedAsDiscard(ExecutePlan plan) {
+  if (!plan.hasUnreviewed) return plan;
+
+  final accountIdsWithKeys = {
+    for (final owner in plan.owners)
+      if (owner.hasAccount) owner.ownerId,
+  };
+
+  var discarded = plan.discarded;
+  var locked = plan.locked;
+  final extraDiscardedByOwner = <String, int>{};
+  final deletableByOwner = {
+    for (final entry in plan.deletableByOwner.entries)
+      entry.key: [...entry.value],
+  };
+  final lockedEntries = [...plan.lockedEntries];
+
+  for (final entry in plan.unreviewedEntries) {
+    discarded++;
+    extraDiscardedByOwner.update(
+      entry.ownerId,
+      (count) => count + 1,
+      ifAbsent: () => 1,
+    );
+    if (accountIdsWithKeys.contains(entry.ownerId)) {
+      deletableByOwner.putIfAbsent(entry.ownerId, () => []).add(entry);
+    } else {
+      locked++;
+      lockedEntries.add(entry);
+    }
+  }
+
+  final owners = [
+    for (final owner in plan.owners)
+      OwnerPlanBreakdown(
+        ownerId: owner.ownerId,
+        displayName: owner.displayName,
+        hasAccount: owner.hasAccount,
+        kept: owner.kept,
+        discarded:
+            owner.discarded + (extraDiscardedByOwner[owner.ownerId] ?? 0),
+        unreviewed: 0,
+      ),
+  ]..sort((a, b) => a.displayName.compareTo(b.displayName));
+
+  return ExecutePlan(
+    kept: plan.kept,
+    discarded: discarded,
+    unreviewed: 0,
+    locked: locked,
+    owners: owners,
+    deletableByOwner: deletableByOwner,
+    lockedEntries: lockedEntries,
+    unreviewedEntries: const [],
   );
 }
 

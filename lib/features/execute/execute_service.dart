@@ -38,7 +38,8 @@ class ExecuteBlockedByUnreviewed implements Exception {
   final int count;
 
   @override
-  String toString() => 'ExecuteBlockedByUnreviewed: $count Asset(s) still Unreviewed';
+  String toString() =>
+      'ExecuteBlockedByUnreviewed: $count Asset(s) still Unreviewed';
 }
 
 /// What one [ExecuteService.run] call did, or would do.
@@ -194,7 +195,10 @@ class ExecuteService {
         // built; a key vanishing between then and now (Account removed
         // mid-run) is the only way this is reached.
         for (final id in assetIds) {
-          outcomeByAssetId[id] = (ExecuteOutcome.failed, 'No Account key available');
+          outcomeByAssetId[id] = (
+            ExecuteOutcome.failed,
+            'No Account key available',
+          );
         }
         done += assetIds.length;
         onProgress?.call(done, totalToDelete);
@@ -210,6 +214,17 @@ class ExecuteService {
           await _client.deleteAssets(apiKey: apiKey, assetIds: batch);
           for (final id in batch) {
             outcomeByAssetId[id] = (ExecuteOutcome.deleted, null);
+          }
+        } on ApiKeyRejected catch (e) {
+          // Batch-wide/systemic, not one bad Asset - every individual retry
+          // would fail identically, so attribute the whole batch at once
+          // instead of spending up to 100 doomed extra requests on it.
+          for (final id in batch) {
+            outcomeByAssetId[id] = (ExecuteOutcome.failed, _reasonFor(e));
+          }
+        } on ServerUnreachable catch (e) {
+          for (final id in batch) {
+            outcomeByAssetId[id] = (ExecuteOutcome.failed, _reasonFor(e));
           }
         } catch (_) {
           // One rejected Asset must not waste the other 99 in this batch -
@@ -239,13 +254,22 @@ class ExecuteService {
     report = report.withEntries(entries);
     reportFile = await _reportWriter.write(report, fileName);
 
+    final deletedCount = entries
+        .where((e) => e.outcome == ExecuteOutcome.deleted)
+        .length;
     // A run that completed with some per-Asset failures still happened - it
     // is marked executed regardless, with failures reported individually.
-    await _db.markExecuted(source.executionKey, now);
+    // But a run that deleted nothing at all (server unreachable throughout,
+    // or every Discard was Locked) changed nothing on Immich's side, so
+    // there is nothing here worth permanently blocking a retry over - the
+    // Reviewer is likely about to go fix the server/key and try again.
+    if (deletedCount > 0) {
+      await _db.markExecuted(source.executionKey, now);
+    }
 
     return ExecuteRunResult(
       dryRun: false,
-      deleted: entries.where((e) => e.outcome == ExecuteOutcome.deleted).length,
+      deleted: deletedCount,
       failed: entries.where((e) => e.outcome == ExecuteOutcome.failed).length,
       locked: plan.locked,
       report: report,
@@ -261,24 +285,41 @@ class ExecuteService {
   /// guard - this is the explicitly separate, non-destructive path.
   Future<RemoveFromAlbumResult> removeFromAlbum({
     required Album album,
+    required String sourceKey,
     required List<ReviewEntry> discardEntries,
     Map<String, String> ownerNames = const {},
     void Function(int done, int total)? onProgress,
   }) async {
     final apiKey = await _accounts.apiKeyFor(album.viewingAccountId);
     if (apiKey == null) {
-      throw StateError(
-        'No key for Album "${album.name}"\'s viewing Account.',
-      );
+      throw StateError('No key for Album "${album.name}"\'s viewing Account.');
     }
 
     final now = DateTime.now();
-    final fileName = ExecuteReportWriter.fileNameFor(
-      'album:${album.id}:remove',
-      now,
+    final fileName = ExecuteReportWriter.fileNameFor('$sourceKey:remove', now);
+
+    // Keyed by assetId, not a plain list, so a later batch's result can
+    // update one entry in place - needed for the before/after rewrite below.
+    final entryById = {
+      for (final entry in discardEntries)
+        entry.assetId: ExecuteReportEntry(
+          assetId: entry.assetId,
+          ownerId: entry.ownerId,
+          ownerName: ownerNames[entry.ownerId] ?? entry.ownerId,
+          filename: entry.filename,
+          capturedAt: entry.capturedAt,
+          outcome: ExecuteOutcome.pending,
+        ),
+    };
+
+    var report = ExecuteReport(
+      generatedAt: now,
+      sourceTitle: album.name,
+      sourceKey: sourceKey,
+      dryRun: false,
+      entries: entryById.values.toList(),
     );
-    final byId = {for (final entry in discardEntries) entry.assetId: entry};
-    final entries = <ExecuteReportEntry>[];
+    var reportFile = await _reportWriter.write(report, fileName);
 
     var done = 0;
     final total = discardEntries.length;
@@ -287,41 +328,49 @@ class ExecuteService {
         i,
         min(i + executeBatchSize, discardEntries.length),
       );
-      final results = await _client.removeAssetsFromAlbum(
-        apiKey: apiKey,
-        albumId: album.id,
-        assetIds: [for (final entry in batch) entry.assetId],
-      );
-      for (final result in results) {
-        final entry = byId[result.id]!;
-        entries.add(
-          ExecuteReportEntry(
-            assetId: entry.assetId,
-            ownerId: entry.ownerId,
-            ownerName: ownerNames[entry.ownerId] ?? entry.ownerId,
-            filename: entry.filename,
-            capturedAt: entry.capturedAt,
-            outcome: result.success
+      try {
+        final results = await _client.removeAssetsFromAlbum(
+          apiKey: apiKey,
+          albumId: album.id,
+          assetIds: [for (final entry in batch) entry.assetId],
+        );
+        for (final result in results) {
+          final entry = entryById[result.id];
+          if (entry == null) {
+            // Immich named an id outside the batch we just sent - nothing
+            // here to attribute it to.
+            continue;
+          }
+          entryById[result.id] = entry.withOutcome(
+            result.success
                 ? ExecuteOutcome.removedFromAlbum
                 : ExecuteOutcome.failed,
             failureReason: result.success
                 ? null
                 : (result.errorMessage ?? result.error),
-          ),
-        );
+          );
+        }
+      } catch (e) {
+        // One bad batch (dropped connection, revoked key) must not lose the
+        // record of every other batch. Unlike run()'s delete path this has
+        // nothing per-id to retry against - a successful call already
+        // reports success/error per id, so a thrown batch is attributed to
+        // every Asset in it directly.
+        final reason = _reasonFor(e);
+        for (final entry in batch) {
+          entryById[entry.assetId] = entryById[entry.assetId]!.withOutcome(
+            ExecuteOutcome.failed,
+            failureReason: reason,
+          );
+        }
       }
       done += batch.length;
       onProgress?.call(done, total);
     }
 
-    final report = ExecuteReport(
-      generatedAt: now,
-      sourceTitle: album.name,
-      sourceKey: 'album:${album.id}',
-      dryRun: false,
-      entries: entries,
-    );
-    final reportFile = await _reportWriter.write(report, fileName);
+    final entries = entryById.values.toList();
+    report = report.withEntries(entries);
+    reportFile = await _reportWriter.write(report, fileName);
 
     return RemoveFromAlbumResult(
       removed: entries
@@ -340,7 +389,8 @@ class ExecuteService {
   ) => buildExecutePlan(
     reviewSet: reviewSet,
     marks: {
-      for (final entry in reviewSet.entries) entry.assetId: _marks.stateOf(entry.assetId),
+      for (final entry in reviewSet.entries)
+        entry.assetId: _marks.stateOf(entry.assetId),
     },
     accountIdsWithKeys: accountIdsWithKeys,
     ownersForDisplay: ownersForDisplay,

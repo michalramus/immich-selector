@@ -86,86 +86,97 @@ class _ExecuteBody extends StatelessWidget {
       !_alreadyExecuted &&
       (!plan.hasUnreviewed || treatUnreviewedAsDiscard);
 
+  /// What a real run will actually act on once `treatUnreviewedAsDiscard` is
+  /// true - [ExecuteService.run] promotes every Unreviewed entry to Discard
+  /// itself, after this screen's confirm dialog is already showing, so every
+  /// count displayed here (including the dialog's) must preview that
+  /// promotion rather than the raw, pre-promotion [plan] - otherwise the
+  /// dialog understates what's about to be deleted.
+  ExecutePlan get _effectivePlan =>
+      treatUnreviewedAsDiscard ? withUnreviewedTreatedAsDiscard(plan) : plan;
+
   @override
-  Widget build(BuildContext context) => ListView(
-    padding: const EdgeInsets.all(16),
-    children: [
-      _TotalsRow(plan: plan),
-      const SizedBox(height: 16),
-      Text('By Owner', style: Theme.of(context).textTheme.titleMedium),
-      const SizedBox(height: 8),
-      for (final owner in plan.owners) _OwnerRow(owner: owner),
-      const SizedBox(height: 16),
-      if (plan.hasUnreviewed) _UnreviewedBanner(
-        count: plan.unreviewed,
-        treated: treatUnreviewedAsDiscard,
-        onReview: () => Navigator.of(context).pop(),
-        onTreatAsDiscard: onTreatUnreviewedAsDiscard,
-      ),
-      if (phase case ExecuteRunBlockedByUnreviewed(count: final count))
-        _UnreviewedBanner(
-          count: count,
-          treated: treatUnreviewedAsDiscard,
-          onReview: () => Navigator.of(context).pop(),
-          onTreatAsDiscard: onTreatUnreviewedAsDiscard,
-        ),
-      if (phase case ExecuteRunAlreadyExecuted(executedAt: final at))
-        Padding(
-          padding: const EdgeInsets.only(bottom: 16),
-          child: Text(
-            'This Session was already executed at $at - it cannot be '
-            'executed again.',
-            key: const Key('execute-already-executed-message'),
+  Widget build(BuildContext context) {
+    final effectivePlan = _effectivePlan;
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        _TotalsRow(plan: effectivePlan),
+        const SizedBox(height: 16),
+        Text('By Owner', style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 8),
+        for (final owner in effectivePlan.owners) _OwnerRow(owner: owner),
+        const SizedBox(height: 16),
+        if (plan.hasUnreviewed)
+          _UnreviewedBanner(
+            count: plan.unreviewed,
+            treated: treatUnreviewedAsDiscard,
+            onReview: () => Navigator.of(context).pop(),
+            onTreatAsDiscard: onTreatUnreviewedAsDiscard,
           ),
-        ),
-      const SizedBox(height: 16),
-      Wrap(
-        spacing: 12,
-        runSpacing: 12,
-        children: [
-          FilledButton.tonal(
-            key: const Key('execute-dry-run-button'),
-            onPressed: _running ? null : notifier.runDryRun,
-            child: const Text('Dry Run'),
+        if (phase case ExecuteRunBlockedByUnreviewed(count: final count))
+          _UnreviewedBanner(
+            count: count,
+            treated: treatUnreviewedAsDiscard,
+            onReview: () => Navigator.of(context).pop(),
+            onTreatAsDiscard: onTreatUnreviewedAsDiscard,
           ),
-          FilledButton(
-            key: const Key('execute-run-button'),
-            onPressed: _canExecute
-                ? () => _confirmAndExecute(context)
-                : null,
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
+        if (phase case ExecuteRunAlreadyExecuted(executedAt: final at))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Text(
+              'This Session was already executed at $at - it cannot be '
+              'executed again.',
+              key: const Key('execute-already-executed-message'),
             ),
-            child: const Text('Execute'),
           ),
-          if (source is AlbumSource)
-            OutlinedButton(
-              key: const Key('execute-remove-from-album-button'),
-              onPressed: _running
-                  ? null
-                  : () => _confirmAndRemoveFromAlbum(context),
-              child: const Text('Remove from Album'),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            FilledButton.tonal(
+              key: const Key('execute-dry-run-button'),
+              onPressed: _running ? null : notifier.runDryRun,
+              child: const Text('Dry Run'),
             ),
-        ],
-      ),
-      const SizedBox(height: 24),
-      if (_running)
-        _ProgressSection(phase: phase as ExecuteRunInProgress),
-      if (phase case ExecuteRunSucceeded(result: final result))
-        _RunResultSection(result: result),
-      if (phase case ExecuteRemoveFromAlbumSucceeded(result: final result))
-        _RemoveFromAlbumResultSection(result: result),
-      if (phase case ExecuteRunFailed(error: final error))
-        Text(
-          '$error',
-          key: const Key('execute-run-failed-message'),
-          style: TextStyle(color: Theme.of(context).colorScheme.error),
+            FilledButton(
+              key: const Key('execute-run-button'),
+              onPressed: _canExecute ? () => _confirmAndExecute(context) : null,
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.error,
+              ),
+              child: const Text('Execute'),
+            ),
+            if (source is AlbumSource)
+              OutlinedButton(
+                key: const Key('execute-remove-from-album-button'),
+                onPressed: _running
+                    ? null
+                    : () => _confirmAndRemoveFromAlbum(context),
+                child: const Text('Remove from Album'),
+              ),
+          ],
         ),
-    ],
-  );
+        const SizedBox(height: 24),
+        if (_running) _ProgressSection(phase: phase as ExecuteRunInProgress),
+        if (phase case ExecuteRunSucceeded(result: final result))
+          _RunResultSection(result: result),
+        if (phase case ExecuteRemoveFromAlbumSucceeded(result: final result))
+          _RemoveFromAlbumResultSection(result: result),
+        if (phase case ExecuteRunFailed(error: final error))
+          Text(
+            '$error',
+            key: const Key('execute-run-failed-message'),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+      ],
+    );
+  }
 
   Future<void> _confirmAndExecute(BuildContext context) async {
-    final deletable = plan.discarded - plan.locked;
+    final effectivePlan = _effectivePlan;
+    final deletable = effectivePlan.discarded - effectivePlan.locked;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -173,7 +184,7 @@ class _ExecuteBody extends StatelessWidget {
         title: const Text('Execute?'),
         content: Text(
           'This moves $deletable Asset(s) to Trash across '
-          '${plan.owners.where((o) => o.hasAccount && o.discarded > 0).length} '
+          '${effectivePlan.owners.where((o) => o.hasAccount && o.discarded > 0).length} '
           "Owner(s), each using that Owner's own Account. This cannot be "
           'undone from within this app.',
         ),
@@ -191,7 +202,9 @@ class _ExecuteBody extends StatelessWidget {
       ),
     );
     if (confirmed ?? false) {
-      await notifier.runReal(treatUnreviewedAsDiscard: treatUnreviewedAsDiscard);
+      await notifier.runReal(
+        treatUnreviewedAsDiscard: treatUnreviewedAsDiscard,
+      );
     }
   }
 
@@ -391,10 +404,7 @@ class _RunResultSection extends StatelessWidget {
         ),
         if (failures.isNotEmpty) ...[
           const SizedBox(height: 8),
-          Text(
-            'Failures',
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
+          Text('Failures', style: Theme.of(context).textTheme.titleSmall),
           for (final entry in failures)
             Text('${entry.filename}: ${entry.failureReason}'),
         ],

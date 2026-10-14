@@ -153,7 +153,8 @@ class ExecuteRunController extends _$ExecuteRunController {
   ExecuteRunPhase build(Source source) => const ExecuteRunIdle();
 
   /// Reports what Execute would do, issuing no Immich requests.
-  Future<void> runDryRun() => _run(dryRun: true, treatUnreviewedAsDiscard: false);
+  Future<void> runDryRun() =>
+      _run(dryRun: true, treatUnreviewedAsDiscard: false);
 
   /// Deletes every deletable Discard, grouped by Owner (ADR-0002).
   ///
@@ -166,12 +167,19 @@ class ExecuteRunController extends _$ExecuteRunController {
     required bool dryRun,
     required bool treatUnreviewedAsDiscard,
   }) async {
-    final service = await ref.read(executeServiceProvider.future);
-    final sessionState = await ref.read(reviewSessionProvider(source).future);
-    final accountIdsWithKeys = await ref.read(accountIdsWithKeysProvider.future);
-
+    // Set before anything else - including before the first await below -
+    // so a double-press of the triggering button can't start a second,
+    // concurrent run while this one is still resolving its dependencies.
+    if (state is ExecuteRunInProgress) return;
     state = const ExecuteRunInProgress(done: 0, total: 0);
+
     try {
+      final service = await ref.read(executeServiceProvider.future);
+      final sessionState = await ref.read(reviewSessionProvider(source).future);
+      final accountIdsWithKeys = await ref.read(
+        accountIdsWithKeysProvider.future,
+      );
+
       final result = await service.run(
         source: source,
         reviewSet: sessionState.reviewSet,
@@ -195,25 +203,29 @@ class ExecuteRunController extends _$ExecuteRunController {
   /// Detaches every current Discard from [source]'s Album, leaving the
   /// files in their Owners' libraries. Only meaningful for an [AlbumSource].
   Future<void> removeFromAlbum() async {
-    if (source is! AlbumSource) {
-      throw StateError('Remove from Album only applies to an AlbumSource.');
-    }
-    final album = (source as AlbumSource).album;
-    final service = await ref.read(executeServiceProvider.future);
-    final plan = await ref.read(executePlanProvider(source).future);
-
-    final discardEntries = [
-      ...plan.lockedEntries,
-      for (final entries in plan.deletableByOwner.values) ...entries,
-    ];
-    final ownerNames = {
-      for (final owner in plan.owners) owner.ownerId: owner.displayName,
-    };
-
+    if (state is ExecuteRunInProgress) return;
     state = const ExecuteRunInProgress(done: 0, total: 0);
+
     try {
+      if (source is! AlbumSource) {
+        throw StateError('Remove from Album only applies to an AlbumSource.');
+      }
+      final albumSource = source as AlbumSource;
+      final album = albumSource.album;
+      final service = await ref.read(executeServiceProvider.future);
+      final plan = await ref.read(executePlanProvider(source).future);
+
+      final discardEntries = [
+        ...plan.lockedEntries,
+        for (final entries in plan.deletableByOwner.values) ...entries,
+      ];
+      final ownerNames = {
+        for (final owner in plan.owners) owner.ownerId: owner.displayName,
+      };
+
       final result = await service.removeFromAlbum(
         album: album,
+        sourceKey: albumSource.executionKey,
         discardEntries: discardEntries,
         ownerNames: ownerNames,
         onProgress: (done, total) =>

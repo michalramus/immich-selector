@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/native.dart';
@@ -188,6 +189,74 @@ void main() {
       expect(byId['a2']!.failureReason, isNotNull);
       expect(byId['a3']!.outcome, ExecuteOutcome.deleted);
     });
+
+    test(
+      'a batch rejected with ApiKeyRejected is not retried Asset by Asset',
+      () async {
+        await giveKey('owner-a', 'revoked-key');
+        transport.stubStatus('/assets', 401);
+
+        final reviewSet = ReviewSet([
+          _entry('a1', ownerId: 'owner-a'),
+          _entry('a2', ownerId: 'owner-a'),
+        ]);
+        await marks.markSelectionReviewed(['a1', 'a2']);
+
+        final result = await service.run(
+          source: AlbumSource(_album()),
+          reviewSet: reviewSet,
+          accountIdsWithKeys: {'owner-a'},
+          ownersForDisplay: const [],
+          dryRun: false,
+        );
+
+        // One batch attempt, no per-Asset retries - a revoked key fails
+        // identically for every Asset, so retrying each one is pure waste.
+        expect(deleteRequests(), hasLength(1));
+        expect(result.failed, 2);
+        expect(
+          result.report.entries.every((e) => e.outcome == ExecuteOutcome.failed),
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'a run that deletes nothing (every batch fails) does not mark the '
+      'Source executed - nothing on Immich changed, so a retry must stay '
+      'possible',
+      () async {
+        await giveKey('owner-a', 'key-a');
+        transport.stubStatus('/assets', 401);
+        final source = AlbumSource(_album());
+        final reviewSet = ReviewSet([_entry('a1', ownerId: 'owner-a')]);
+        await marks.markSelectionReviewed(['a1']);
+
+        final result = await service.run(
+          source: source,
+          reviewSet: reviewSet,
+          accountIdsWithKeys: {'owner-a'},
+          ownersForDisplay: const [],
+          dryRun: false,
+        );
+
+        expect(result.deleted, 0);
+        expect(await db.executedAtFor(source.executionKey), isNull);
+
+        // A second real run is therefore still allowed, not blocked by
+        // SourceAlreadyExecuted.
+        transport.stubStatus('/assets', 204);
+        final retry = await service.run(
+          source: source,
+          reviewSet: reviewSet,
+          accountIdsWithKeys: {'owner-a'},
+          ownersForDisplay: const [],
+          dryRun: false,
+        );
+        expect(retry.deleted, 1);
+        expect(await db.executedAtFor(source.executionKey), isNotNull);
+      },
+    );
 
     test('a successful batch is never retried per-Asset', () async {
       await giveKey('owner-a', 'key-a');
@@ -408,6 +477,7 @@ void main() {
 
       final result = await service.removeFromAlbum(
         album: album,
+        sourceKey: 'album:album-1',
         discardEntries: [
           _entry('a1', ownerId: 'owner-x'),
           _entry('a2', ownerId: 'owner-y'),
@@ -437,6 +507,7 @@ void main() {
 
       final result = await service.removeFromAlbum(
         album: album,
+        sourceKey: 'album:album-1',
         discardEntries: [for (final id in ids) _entry(id, ownerId: 'owner-a')],
       );
 
@@ -445,6 +516,54 @@ void main() {
           .toList();
       expect(requests, hasLength(2));
       expect(result.removed, 150);
+    });
+
+    test(
+      'an id in the response outside the requested batch is skipped, not a crash',
+      () async {
+        await giveKey('owner-a', 'album-viewer-key');
+        final album = _album(viewingAccountId: 'owner-a');
+        transport.stubJson('/albums/album-1/assets', [
+          {'id': 'a1', 'success': true},
+          {'id': 'unexpected-id', 'success': true},
+        ]);
+
+        final result = await service.removeFromAlbum(
+          album: album,
+          sourceKey: 'album:album-1',
+          discardEntries: [_entry('a1', ownerId: 'owner-a')],
+        );
+
+        expect(result.removed, 1);
+        expect(result.report.entries, hasLength(1));
+      },
+    );
+
+    test('a batch that throws is attributed to every Asset in it, '
+        "without losing the other batches' results", () async {
+      await giveKey('owner-a', 'album-viewer-key');
+      final album = _album(viewingAccountId: 'owner-a');
+      final ids = List.generate(150, (i) => 'a$i');
+
+      transport.stubResponses('/albums/album-1/assets', [
+        const TransportResponse(statusCode: 500, body: ''),
+        TransportResponse(
+          statusCode: 200,
+          body: jsonEncode([
+            for (final id in ids.skip(100)) {'id': id, 'success': true},
+          ]),
+        ),
+      ]);
+
+      final result = await service.removeFromAlbum(
+        album: album,
+        sourceKey: 'album:album-1',
+        discardEntries: [for (final id in ids) _entry(id, ownerId: 'owner-a')],
+      );
+
+      expect(result.removed, 50);
+      expect(result.failed, 100);
+      expect(result.report.entries, hasLength(150));
     });
 
     test('does not touch the executed guard', () async {
@@ -456,6 +575,7 @@ void main() {
 
       await service.removeFromAlbum(
         album: album,
+        sourceKey: 'album:album-2',
         discardEntries: [_entry('a1', ownerId: 'owner-a')],
       );
 

@@ -51,16 +51,18 @@ class ExecuteReportEntry {
 
   /// A copy with a new [outcome] - the "after" rewrite, turning [pending]
   /// into whatever actually happened.
-  ExecuteReportEntry withOutcome(ExecuteOutcome outcome, {String? failureReason}) =>
-      ExecuteReportEntry(
-        assetId: assetId,
-        ownerId: ownerId,
-        ownerName: ownerName,
-        filename: filename,
-        capturedAt: capturedAt,
-        outcome: outcome,
-        failureReason: failureReason,
-      );
+  ExecuteReportEntry withOutcome(
+    ExecuteOutcome outcome, {
+    String? failureReason,
+  }) => ExecuteReportEntry(
+    assetId: assetId,
+    ownerId: ownerId,
+    ownerName: ownerName,
+    filename: filename,
+    capturedAt: capturedAt,
+    outcome: outcome,
+    failureReason: failureReason,
+  );
 
   Map<String, Object?> toJson() => {
     'assetId': assetId,
@@ -172,7 +174,14 @@ class ExecuteReportWriter {
   /// into something every target filesystem accepts.
   static String fileNameFor(String sourceKey, DateTime at) {
     final safeKey = sourceKey.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    // A Timeline Query's executionKey carries every filter field plus every
+    // included account id - long enough, with enough Accounts configured, to
+    // threaten common filesystem path-length limits. Bound it rather than
+    // writing a filename that can fail right as Execute is about to run.
+    final boundedKey = safeKey.length > 80
+        ? '${safeKey.substring(0, 60)}-${sourceKey.hashCode.toRadixString(16)}'
+        : safeKey;
     final stamp = at.toIso8601String().replaceAll(RegExp(r'[:.]'), '-');
-    return 'execute-$stamp-$safeKey.json';
+    return 'execute-$stamp-$boundedKey.json';
   }
 }

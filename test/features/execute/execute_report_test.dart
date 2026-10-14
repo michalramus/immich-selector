@@ -121,6 +121,24 @@ void main() {
       );
     });
 
+    test('fileNameFor bounds a long source key rather than writing an '
+        'unbounded filename', () {
+      final accountIds = List.generate(
+        10,
+        (i) => '11111111-1111-1111-1111-${i.toString().padLeft(12, '0')}',
+      );
+      final longKey = 'query:${jsonEncode({
+        'takenAtFrom': '2024-01-01T00:00:00.000',
+        'takenAtTo': '2025-01-01T00:00:00.000',
+        'accountIds': accountIds,
+      })}';
+
+      final name = ExecuteReportWriter.fileNameFor(longKey, DateTime(2026, 1, 1));
+
+      expect(name.length, lessThan(150));
+      expect(name, matches(RegExp(r'^[A-Za-z0-9._-]+\.json$')));
+    });
+
     test('fileNameFor sanitises punctuation out of the source key', () {
       final name = ExecuteReportWriter.fileNameFor(
         'query:{"a":1}',

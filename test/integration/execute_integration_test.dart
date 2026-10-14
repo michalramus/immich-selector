@@ -190,6 +190,7 @@ void main() {
             createdAt: DateTime.now(),
             updatedAt: DateTime.now(),
           ),
+          sourceKey: 'album:${seeded.removeAlbum.id}',
           discardEntries: entries,
           ownerNames: {seeded.adminId: 'Admin'},
         );
