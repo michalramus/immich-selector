@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Immich Selector
+Comment=Desktop culling tool for Immich
+Exec=immich-selector
+Icon=immich-selector
+Terminal=false
+Categories=Graphics;Photography;
+StartupWMClass=immich_selector

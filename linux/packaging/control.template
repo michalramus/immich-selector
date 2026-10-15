@@ -1,0 +1,12 @@
+Package: immich-selector
+Version: VERSION_PLACEHOLDER
+Section: graphics
+Priority: optional
+Architecture: amd64
+Maintainer: Michal Ramus
+Homepage: https://github.com/michalramus/immich-selector
+Depends: libgtk-3-0, libsecret-1-0, libmpv2 | libmpv1
+Description: Desktop culling tool for Immich
+ Review photos and videos from Immich one by one, mark the ones worth
+ keeping, and trash everything else, including assets uploaded by other
+ accounts.

@@ -42,31 +42,63 @@ jobs:
       - run: dart run build_runner build
       - run: flutter build ${{ matrix.platform }} --release
 
-      - name: Package macOS build
+      - name: Package macOS build (.dmg)
         if: matrix.platform == 'macos'
         run: |
+          set -e
           cd build/macos/Build/Products/Release
           app=$(ls -d *.app)
-          ditto -c -k --sequesterRsrc --keepParent "$app" \
-            "$GITHUB_WORKSPACE/immich-selector-${{ github.ref_name }}-macos.zip"
+          staging="$RUNNER_TEMP/dmg-staging"
+          mkdir -p "$staging"
+          cp -R "$app" "$staging/"
+          ln -s /Applications "$staging/Applications"
+          hdiutil create -volname "Immich Selector" -srcfolder "$staging" \
+            -ov -format UDZO \
+            "$GITHUB_WORKSPACE/immich-selector-${{ github.ref_name }}-macos.dmg"
 
-      - name: Package Linux build
+      - name: Package Linux build (.deb)
         if: matrix.platform == 'linux'
         run: |
-          cd build/linux/x64/release
-          tar -czf "$GITHUB_WORKSPACE/immich-selector-${{ github.ref_name }}-linux.tar.gz" bundle
+          set -e
+          version="${GITHUB_REF_NAME#v}"
+          pkg_root="$RUNNER_TEMP/immich-selector-deb"
+          app_dir="$pkg_root/usr/lib/immich-selector"
 
-      - name: Package Windows build
+          mkdir -p "$app_dir" "$pkg_root/DEBIAN" "$pkg_root/usr/bin" \
+            "$pkg_root/usr/share/applications" \
+            "$pkg_root/usr/share/icons/hicolor/256x256/apps"
+
+          cp -r build/linux/x64/release/bundle/. "$app_dir/"
+          ln -s /usr/lib/immich-selector/immich_selector \
+            "$pkg_root/usr/bin/immich-selector"
+          cp linux/packaging/immich-selector.desktop \
+            "$pkg_root/usr/share/applications/"
+          cp linux/packaging/icon_256.png \
+            "$pkg_root/usr/share/icons/hicolor/256x256/apps/immich-selector.png"
+          sed "s/VERSION_PLACEHOLDER/$version/" linux/packaging/control.template \
+            > "$pkg_root/DEBIAN/control"
+
+          dpkg-deb --root-owner-group --build "$pkg_root" \
+            "$GITHUB_WORKSPACE/immich-selector_${version}_amd64.deb"
+
+      - name: Install Inno Setup
+        if: matrix.platform == 'windows'
+        run: choco install innosetup -y --no-progress
+
+      - name: Package Windows build (.exe)
         if: matrix.platform == 'windows'
         shell: pwsh
         run: |
-          Compress-Archive -Path build/windows/x64/runner/Release/* `
-            -DestinationPath "immich-selector-${{ github.ref_name }}-windows.zip"
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
+            "/DMyAppVersion=$version" `
+            "/DOutputBaseFilename=immich-selector-${{ github.ref_name }}-windows-setup" `
+            windows\installer\installer.iss
 
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.platform }}
-          path: immich-selector-*
+          path: immich-selector*
           if-no-files-found: error
 
   release:
