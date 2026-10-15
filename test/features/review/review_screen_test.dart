@@ -305,47 +305,48 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets(
-      'reports what changed since last open, and dismisses',
-      (tester) async {
-        final container = await buildContainer();
-        final album = Album(
-          id: 'album-1',
-          name: 'Test Album',
-          assetCount: 3,
-          createdAt: DateTime(2024),
-          updatedAt: DateTime(2024),
-          viewingAccountId: 'user-michal',
-          owners: const [owner],
-        );
-        final source = AlbumSource(album);
+    testWidgets('reports what changed since last open, and dismisses', (
+      tester,
+    ) async {
+      final container = await buildContainer();
+      final album = Album(
+        id: 'album-1',
+        name: 'Test Album',
+        assetCount: 3,
+        createdAt: DateTime(2024),
+        updatedAt: DateTime(2024),
+        viewingAccountId: 'user-michal',
+        owners: const [owner],
+      );
+      final source = AlbumSource(album);
 
-        // A previous open saw asset-0/1/2.
-        await container
-            .read(sessionsServiceProvider)
-            .sync(source, {'asset-0', 'asset-1', 'asset-2'});
+      // A previous open saw asset-0/1/2.
+      await container.read(sessionsServiceProvider).sync(source, {
+        'asset-0',
+        'asset-1',
+        'asset-2',
+      });
 
-        // This fresh fetch drops asset-2 and adds asset-3.
-        stubSearch([assetJson(0), assetJson(1), assetJson(3)]);
-        for (final i in [0, 1, 3]) {
-          transport.stubBytes('/assets/asset-$i/thumbnail', _onePixelPng);
-        }
+      // This fresh fetch drops asset-2 and adds asset-3.
+      stubSearch([assetJson(0), assetJson(1), assetJson(3)]);
+      for (final i in [0, 1, 3]) {
+        transport.stubBytes('/assets/asset-$i/thumbnail', _onePixelPng);
+      }
 
-        await pumpReviewScreen(tester, container, album);
+      await pumpReviewScreen(tester, container, album);
 
-        expect(
-          find.text('1 new, 1 gone since you last reviewed this.'),
-          findsOne,
-        );
+      expect(
+        find.text('1 new, 1 gone since you last reviewed this.'),
+        findsOne,
+      );
 
-        await tester.tap(find.byKey(const Key('session-diff-banner-dismiss')));
-        await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('session-diff-banner-dismiss')));
+      await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('session-diff-banner-text')), findsNothing);
+      expect(find.byKey(const Key('session-diff-banner-text')), findsNothing);
 
-        await unmount(tester);
-      },
-    );
+      await unmount(tester);
+    });
   });
 
   group('Asset info panel (#10)', () {
@@ -373,51 +374,50 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets(
-      'shows full EXIF, GPS, file size, original path and people',
-      (tester) async {
-        final container = await buildContainer();
-        final album = stubAlbum(1);
-        transport.stubJson('/assets/asset-0', {
-          'originalPath': '/photos/2024/asset-0.jpg',
-          'width': 4032,
-          'height': 3024,
-          'people': [
-            {'id': 'person-1', 'name': 'Alex'},
-          ],
-          'exifInfo': {
-            'fileSizeInByte': 2097152,
-            'iso': 200,
-            'fNumber': 1.8,
-            'exposureTime': '1/250',
-            'lensModel': 'RF35mm F1.8',
-            'latitude': 51.5,
-            'longitude': -0.12,
-            'city': 'London',
-            'country': 'United Kingdom',
-          },
-        });
-        transport.stubJson('/albums', <Object?>[]);
+    testWidgets('shows full EXIF, GPS, file size, original path and people', (
+      tester,
+    ) async {
+      final container = await buildContainer();
+      final album = stubAlbum(1);
+      transport.stubJson('/assets/asset-0', {
+        'originalPath': '/photos/2024/asset-0.jpg',
+        'width': 4032,
+        'height': 3024,
+        'people': [
+          {'id': 'person-1', 'name': 'Alex'},
+        ],
+        'exifInfo': {
+          'fileSizeInByte': 2097152,
+          'iso': 200,
+          'fNumber': 1.8,
+          'exposureTime': '1/250',
+          'lensModel': 'RF35mm F1.8',
+          'latitude': 51.5,
+          'longitude': -0.12,
+          'city': 'London',
+          'country': 'United Kingdom',
+        },
+      });
+      transport.stubJson('/albums', <Object?>[]);
 
-        await pumpReviewScreen(tester, container, album);
-        await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
-        await tester.pumpAndSettle();
+      await pumpReviewScreen(tester, container, album);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
+      await tester.pumpAndSettle();
 
-        expect(find.text('4032 × 3024'), findsOne);
-        expect(find.text('200'), findsOne);
-        expect(find.text('f/1.8'), findsOne);
-        expect(find.text('1/250'), findsOne);
-        expect(find.text('RF35mm F1.8'), findsOne);
-        expect(find.text('2.0 MB'), findsOne);
-        expect(find.text('/photos/2024/asset-0.jpg'), findsOne);
-        expect(find.text('51.50000, -0.12000'), findsOne);
-        expect(find.text('London, United Kingdom'), findsOne);
-        expect(find.text('Alex'), findsOne);
-        expect(find.text('Not in any Album'), findsOne);
+      expect(find.text('4032 × 3024'), findsOne);
+      expect(find.text('200'), findsOne);
+      expect(find.text('f/1.8'), findsOne);
+      expect(find.text('1/250'), findsOne);
+      expect(find.text('RF35mm F1.8'), findsOne);
+      expect(find.text('2.0 MB'), findsOne);
+      expect(find.text('/photos/2024/asset-0.jpg'), findsOne);
+      expect(find.text('51.50000, -0.12000'), findsOne);
+      expect(find.text('London, United Kingdom'), findsOne);
+      expect(find.text('Alex'), findsOne);
+      expect(find.text('Not in any Album'), findsOne);
 
-        await unmount(tester);
-      },
-    );
+      await unmount(tester);
+    });
 
     testWidgets('shows the Album(s) the Asset belongs to', (tester) async {
       final container = await buildContainer();
@@ -451,32 +451,31 @@ void main() {
       await unmount(tester);
     });
 
-    testWidgets(
-      'the AppBar toggle button opens and closes it, same as I',
-      (tester) async {
-        final container = await buildContainer();
-        final album = stubAlbum(1);
-        transport.stubJson('/assets/asset-0', {
-          'originalPath': '/photos/asset-0.jpg',
-          'width': 100,
-          'height': 100,
-        });
-        transport.stubJson('/albums', <Object?>[]);
+    testWidgets('the AppBar toggle button opens and closes it, same as I', (
+      tester,
+    ) async {
+      final container = await buildContainer();
+      final album = stubAlbum(1);
+      transport.stubJson('/assets/asset-0', {
+        'originalPath': '/photos/asset-0.jpg',
+        'width': 100,
+        'height': 100,
+      });
+      transport.stubJson('/albums', <Object?>[]);
 
-        await pumpReviewScreen(tester, container, album);
-        expect(find.byKey(const Key('asset-info-panel')), findsNothing);
+      await pumpReviewScreen(tester, container, album);
+      expect(find.byKey(const Key('asset-info-panel')), findsNothing);
 
-        await tester.tap(find.byKey(const Key('toggle-info-panel-button')));
-        await tester.pumpAndSettle();
-        expect(find.byKey(const Key('asset-info-panel')), findsOne);
+      await tester.tap(find.byKey(const Key('toggle-info-panel-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('asset-info-panel')), findsOne);
 
-        await tester.tap(find.byKey(const Key('toggle-info-panel-button')));
-        await tester.pumpAndSettle();
-        expect(find.byKey(const Key('asset-info-panel')), findsNothing);
+      await tester.tap(find.byKey(const Key('toggle-info-panel-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('asset-info-panel')), findsNothing);
 
-        await unmount(tester);
-      },
-    );
+      await unmount(tester);
+    });
 
     testWidgets("shows each Album's thumbnail", (tester) async {
       final container = await buildContainer();
@@ -1070,7 +1069,8 @@ void main() {
         expect(
           find.text('00:00'),
           findsNothing,
-          reason: 'dragging should have moved the displayed elapsed time off zero',
+          reason:
+              'dragging should have moved the displayed elapsed time off zero',
         );
 
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);

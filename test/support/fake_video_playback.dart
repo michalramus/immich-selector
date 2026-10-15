@@ -85,10 +85,8 @@ class FakeVideoPlayback extends VideoPlayback {
   }
 
   @override
-  Widget buildOutput() => const ColoredBox(
-    color: Color(0xFF000000),
-    key: Key('fake-video-output'),
-  );
+  Widget buildOutput() =>
+      const ColoredBox(color: Color(0xFF000000), key: Key('fake-video-output'));
 
   @override
   Future<void> disposeImpl() async {

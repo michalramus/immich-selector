@@ -92,39 +92,45 @@ void main() {
     keychain.values.clear();
   });
 
-  Future<void> giveKey(String ownerId, String apiKey) => keyStore.write(ownerId, apiKey);
+  Future<void> giveKey(String ownerId, String apiKey) =>
+      keyStore.write(ownerId, apiKey);
 
   List<TransportRequest> deleteRequests() =>
       transport.requests.where((r) => r.path == '/assets').toList();
 
   group('run - real', () {
-    test("groups deletes by Owner and sends each with that Owner's key", () async {
-      await giveKey('owner-a', 'key-a');
-      await giveKey('owner-b', 'key-b');
-      transport.stubStatus('/assets', 204);
+    test(
+      "groups deletes by Owner and sends each with that Owner's key",
+      () async {
+        await giveKey('owner-a', 'key-a');
+        await giveKey('owner-b', 'key-b');
+        transport.stubStatus('/assets', 204);
 
-      final reviewSet = ReviewSet([
-        _entry('a1', ownerId: 'owner-a'),
-        _entry('b1', ownerId: 'owner-b'),
-      ]);
-      await marks.markSelectionReviewed(['a1', 'b1']);
+        final reviewSet = ReviewSet([
+          _entry('a1', ownerId: 'owner-a'),
+          _entry('b1', ownerId: 'owner-b'),
+        ]);
+        await marks.markSelectionReviewed(['a1', 'b1']);
 
-      await service.run(
-        source: AlbumSource(_album()),
-        reviewSet: reviewSet,
-        accountIdsWithKeys: {'owner-a', 'owner-b'},
-        ownersForDisplay: const [],
-        dryRun: false,
-      );
+        await service.run(
+          source: AlbumSource(_album()),
+          reviewSet: reviewSet,
+          accountIdsWithKeys: {'owner-a', 'owner-b'},
+          ownersForDisplay: const [],
+          dryRun: false,
+        );
 
-      final requests = deleteRequests();
-      expect(requests, hasLength(2));
-      final byKey = {
-        for (final r in requests) r.headers['x-api-key']: (r.jsonBody! as Map<String, Object?>)['ids'],
-      };
-      expect(byKey['key-a'], ['a1']);
-      expect(byKey['key-b'], ['b1']);
-    });
+        final requests = deleteRequests();
+        expect(requests, hasLength(2));
+        final byKey = {
+          for (final r in requests)
+            r.headers['x-api-key']:
+                (r.jsonBody! as Map<String, Object?>)['ids'],
+        };
+        expect(byKey['key-a'], ['a1']);
+        expect(byKey['key-b'], ['b1']);
+      },
+    );
 
     test('batches a single Owner\'s deletes at 100 per call', () async {
       await giveKey('owner-a', 'key-a');
@@ -146,49 +152,56 @@ void main() {
 
       final requests = deleteRequests();
       expect(requests, hasLength(2));
-      final sizes = requests
-          .map((r) => ((r.jsonBody! as Map<String, Object?>)['ids']! as List).length)
-          .toList()
-        ..sort();
+      final sizes =
+          requests
+              .map(
+                (r) => ((r.jsonBody! as Map<String, Object?>)['ids']! as List)
+                    .length,
+              )
+              .toList()
+            ..sort();
       expect(sizes, [50, 100]);
     });
 
-    test('a failing batch is retried Asset by Asset, attributing each outcome', () async {
-      await giveKey('owner-a', 'key-a');
-      // batch call fails; retries: a1 succeeds, a2 fails, a3 succeeds.
-      transport.stubResponses('/assets', [
-        const TransportResponse(statusCode: 400, body: ''),
-        const TransportResponse(statusCode: 204, body: ''),
-        const TransportResponse(statusCode: 400, body: ''),
-        const TransportResponse(statusCode: 204, body: ''),
-      ]);
+    test(
+      'a failing batch is retried Asset by Asset, attributing each outcome',
+      () async {
+        await giveKey('owner-a', 'key-a');
+        // batch call fails; retries: a1 succeeds, a2 fails, a3 succeeds.
+        transport.stubResponses('/assets', [
+          const TransportResponse(statusCode: 400, body: ''),
+          const TransportResponse(statusCode: 204, body: ''),
+          const TransportResponse(statusCode: 400, body: ''),
+          const TransportResponse(statusCode: 204, body: ''),
+        ]);
 
-      final reviewSet = ReviewSet([
-        _entry('a1', ownerId: 'owner-a'),
-        _entry('a2', ownerId: 'owner-a'),
-        _entry('a3', ownerId: 'owner-a'),
-      ]);
-      await marks.markSelectionReviewed(['a1', 'a2', 'a3']);
+        final reviewSet = ReviewSet([
+          _entry('a1', ownerId: 'owner-a'),
+          _entry('a2', ownerId: 'owner-a'),
+          _entry('a3', ownerId: 'owner-a'),
+        ]);
+        await marks.markSelectionReviewed(['a1', 'a2', 'a3']);
 
-      final result = await service.run(
-        source: AlbumSource(_album()),
-        reviewSet: reviewSet,
-        accountIdsWithKeys: {'owner-a'},
-        ownersForDisplay: const [],
-        dryRun: false,
-      );
+        final result = await service.run(
+          source: AlbumSource(_album()),
+          reviewSet: reviewSet,
+          accountIdsWithKeys: {'owner-a'},
+          ownersForDisplay: const [],
+          dryRun: false,
+        );
 
-      // 1 batch attempt + 3 individual retries.
-      expect(deleteRequests(), hasLength(4));
-      expect(result.deleted, 2);
-      expect(result.failed, 1);
+        // 1 batch attempt + 3 individual retries.
+        expect(deleteRequests(), hasLength(4));
+        expect(result.deleted, 2);
+        expect(result.failed, 1);
 
-      final byId = {for (final e in result.report.entries) e.assetId: e};
-      expect(byId['a1']!.outcome, ExecuteOutcome.deleted);
-      expect(byId['a2']!.outcome, ExecuteOutcome.failed);
-      expect(byId['a2']!.failureReason, isNotNull);
-      expect(byId['a3']!.outcome, ExecuteOutcome.deleted);
-    });
+        final byId = {for (final e in result.report.entries) e.assetId: e};
+        expect(byId['a1']!.outcome, ExecuteOutcome.deleted);
+        expect(byId['a2']!.outcome, ExecuteOutcome.failed);
+        expect(byId['a2']!.failureReason, isNotNull);
+        expect(byId['a3']!.outcome, ExecuteOutcome.deleted);
+      },
+    );
 
     test(
       'a batch rejected with ApiKeyRejected is not retried Asset by Asset',
@@ -215,48 +228,47 @@ void main() {
         expect(deleteRequests(), hasLength(1));
         expect(result.failed, 2);
         expect(
-          result.report.entries.every((e) => e.outcome == ExecuteOutcome.failed),
+          result.report.entries.every(
+            (e) => e.outcome == ExecuteOutcome.failed,
+          ),
           isTrue,
         );
       },
     );
 
-    test(
-      'a run that deletes nothing (every batch fails) does not mark the '
-      'Source executed - nothing on Immich changed, so a retry must stay '
-      'possible',
-      () async {
-        await giveKey('owner-a', 'key-a');
-        transport.stubStatus('/assets', 401);
-        final source = AlbumSource(_album());
-        final reviewSet = ReviewSet([_entry('a1', ownerId: 'owner-a')]);
-        await marks.markSelectionReviewed(['a1']);
+    test('a run that deletes nothing (every batch fails) does not mark the '
+        'Source executed - nothing on Immich changed, so a retry must stay '
+        'possible', () async {
+      await giveKey('owner-a', 'key-a');
+      transport.stubStatus('/assets', 401);
+      final source = AlbumSource(_album());
+      final reviewSet = ReviewSet([_entry('a1', ownerId: 'owner-a')]);
+      await marks.markSelectionReviewed(['a1']);
 
-        final result = await service.run(
-          source: source,
-          reviewSet: reviewSet,
-          accountIdsWithKeys: {'owner-a'},
-          ownersForDisplay: const [],
-          dryRun: false,
-        );
+      final result = await service.run(
+        source: source,
+        reviewSet: reviewSet,
+        accountIdsWithKeys: {'owner-a'},
+        ownersForDisplay: const [],
+        dryRun: false,
+      );
 
-        expect(result.deleted, 0);
-        expect(await db.executedAtFor(source.executionKey), isNull);
+      expect(result.deleted, 0);
+      expect(await db.executedAtFor(source.executionKey), isNull);
 
-        // A second real run is therefore still allowed, not blocked by
-        // SourceAlreadyExecuted.
-        transport.stubStatus('/assets', 204);
-        final retry = await service.run(
-          source: source,
-          reviewSet: reviewSet,
-          accountIdsWithKeys: {'owner-a'},
-          ownersForDisplay: const [],
-          dryRun: false,
-        );
-        expect(retry.deleted, 1);
-        expect(await db.executedAtFor(source.executionKey), isNotNull);
-      },
-    );
+      // A second real run is therefore still allowed, not blocked by
+      // SourceAlreadyExecuted.
+      transport.stubStatus('/assets', 204);
+      final retry = await service.run(
+        source: source,
+        reviewSet: reviewSet,
+        accountIdsWithKeys: {'owner-a'},
+        ownersForDisplay: const [],
+        dryRun: false,
+      );
+      expect(retry.deleted, 1);
+      expect(await db.executedAtFor(source.executionKey), isNotNull);
+    });
 
     test('a successful batch is never retried per-Asset', () async {
       await giveKey('owner-a', 'key-a');
@@ -279,25 +291,28 @@ void main() {
       expect(deleteRequests(), hasLength(1));
     });
 
-    test('a Locked Asset is never sent to delete and is reported locked', () async {
-      final reviewSet = ReviewSet([
-        _entry('a1', ownerId: 'owner-without-key'),
-      ]);
-      await marks.markSelectionReviewed(['a1']);
+    test(
+      'a Locked Asset is never sent to delete and is reported locked',
+      () async {
+        final reviewSet = ReviewSet([
+          _entry('a1', ownerId: 'owner-without-key'),
+        ]);
+        await marks.markSelectionReviewed(['a1']);
 
-      final result = await service.run(
-        source: AlbumSource(_album()),
-        reviewSet: reviewSet,
-        accountIdsWithKeys: const {},
-        ownersForDisplay: const [],
-        dryRun: false,
-      );
+        final result = await service.run(
+          source: AlbumSource(_album()),
+          reviewSet: reviewSet,
+          accountIdsWithKeys: const {},
+          ownersForDisplay: const [],
+          dryRun: false,
+        );
 
-      expect(deleteRequests(), isEmpty);
-      expect(result.locked, 1);
-      expect(result.report.entries.single.outcome, ExecuteOutcome.locked);
-      expect(result.report.entries.single.ownerName, 'owner-without-key');
-    });
+        expect(deleteRequests(), isEmpty);
+        expect(result.locked, 1);
+        expect(result.report.entries.single.outcome, ExecuteOutcome.locked);
+        expect(result.report.entries.single.ownerName, 'owner-without-key');
+      },
+    );
 
     test('marks the Source executed, and a second real run throws', () async {
       await giveKey('owner-a', 'key-a');
@@ -328,38 +343,41 @@ void main() {
       expect(transport.requests, hasLength(requestsAfterFirstRun));
     });
 
-    test('Unreviewed Assets block the run unless opted into as Discard', () async {
-      await giveKey('owner-a', 'key-a');
-      final reviewSet = ReviewSet([_entry('a1', ownerId: 'owner-a')]);
-      // a1 left Unreviewed.
+    test(
+      'Unreviewed Assets block the run unless opted into as Discard',
+      () async {
+        await giveKey('owner-a', 'key-a');
+        final reviewSet = ReviewSet([_entry('a1', ownerId: 'owner-a')]);
+        // a1 left Unreviewed.
 
-      await expectLater(
-        service.run(
+        await expectLater(
+          service.run(
+            source: AlbumSource(_album()),
+            reviewSet: reviewSet,
+            accountIdsWithKeys: {'owner-a'},
+            ownersForDisplay: const [],
+            dryRun: false,
+          ),
+          throwsA(isA<ExecuteBlockedByUnreviewed>()),
+        );
+        expect(deleteRequests(), isEmpty);
+
+        transport.stubStatus('/assets', 204);
+        final result = await service.run(
           source: AlbumSource(_album()),
           reviewSet: reviewSet,
           accountIdsWithKeys: {'owner-a'},
           ownersForDisplay: const [],
           dryRun: false,
-        ),
-        throwsA(isA<ExecuteBlockedByUnreviewed>()),
-      );
-      expect(deleteRequests(), isEmpty);
+          treatUnreviewedAsDiscard: true,
+        );
 
-      transport.stubStatus('/assets', 204);
-      final result = await service.run(
-        source: AlbumSource(_album()),
-        reviewSet: reviewSet,
-        accountIdsWithKeys: {'owner-a'},
-        ownersForDisplay: const [],
-        dryRun: false,
-        treatUnreviewedAsDiscard: true,
-      );
-
-      expect(result.deleted, 1);
-      expect(marks.stateOf('a1').reviewed, isTrue);
-      expect(marks.stateOf('a1').kept, isFalse);
-      expect(deleteRequests(), hasLength(1));
-    });
+        expect(result.deleted, 1);
+        expect(marks.stateOf('a1').reviewed, isTrue);
+        expect(marks.stateOf('a1').kept, isFalse);
+        expect(deleteRequests(), hasLength(1));
+      },
+    );
 
     test('writes the report before deleting (pending) and after (final), same file', () async {
       await giveKey('owner-a', 'key-a');
@@ -380,7 +398,9 @@ void main() {
           // carry the "before" (pending) outcome.
           final file = reportDir.listSync().whereType<File>().single;
           final report = file.readAsStringSync();
-          midRunOutcome = RegExp('"outcome":"(\\w+)"').firstMatch(report)?.group(1);
+          midRunOutcome = RegExp('"outcome":"(\\w+)"')
+              .firstMatch(report)
+              ?.group(1);
         },
       );
 
@@ -402,7 +422,12 @@ void main() {
         reviewSet: reviewSet,
         accountIdsWithKeys: {'owner-a'},
         ownersForDisplay: const [
-          Owner(id: 'owner-a', displayName: 'Alice', assetCount: 1, hasAccount: true),
+          Owner(
+            id: 'owner-a',
+            displayName: 'Alice',
+            assetCount: 1,
+            hasAccount: true,
+          ),
         ],
         dryRun: false,
       );
@@ -467,33 +492,41 @@ void main() {
   });
 
   group('removeFromAlbum', () {
-    test("uses the Album's viewingAccountId key, not each Asset's own Owner", () async {
-      await giveKey('owner-a', 'album-viewer-key');
-      final album = _album(viewingAccountId: 'owner-a');
-      transport.stubJson('/albums/album-1/assets', [
-        {'id': 'a1', 'success': true},
-        {'id': 'a2', 'success': false, 'error': 'no_permission', 'errorMessage': 'nope'},
-      ]);
+    test(
+      "uses the Album's viewingAccountId key, not each Asset's own Owner",
+      () async {
+        await giveKey('owner-a', 'album-viewer-key');
+        final album = _album(viewingAccountId: 'owner-a');
+        transport.stubJson('/albums/album-1/assets', [
+          {'id': 'a1', 'success': true},
+          {
+            'id': 'a2',
+            'success': false,
+            'error': 'no_permission',
+            'errorMessage': 'nope',
+          },
+        ]);
 
-      final result = await service.removeFromAlbum(
-        album: album,
-        sourceKey: 'album:album-1',
-        discardEntries: [
-          _entry('a1', ownerId: 'owner-x'),
-          _entry('a2', ownerId: 'owner-y'),
-        ],
-        ownerNames: const {'owner-x': 'X', 'owner-y': 'Y'},
-      );
+        final result = await service.removeFromAlbum(
+          album: album,
+          sourceKey: 'album:album-1',
+          discardEntries: [
+            _entry('a1', ownerId: 'owner-x'),
+            _entry('a2', ownerId: 'owner-y'),
+          ],
+          ownerNames: const {'owner-x': 'X', 'owner-y': 'Y'},
+        );
 
-      expect(transport.lastRequest.headers['x-api-key'], 'album-viewer-key');
-      expect(result.removed, 1);
-      expect(result.failed, 1);
-      final byId = {for (final e in result.report.entries) e.assetId: e};
-      expect(byId['a1']!.outcome, ExecuteOutcome.removedFromAlbum);
-      expect(byId['a1']!.ownerName, 'X');
-      expect(byId['a2']!.outcome, ExecuteOutcome.failed);
-      expect(byId['a2']!.failureReason, 'nope');
-    });
+        expect(transport.lastRequest.headers['x-api-key'], 'album-viewer-key');
+        expect(result.removed, 1);
+        expect(result.failed, 1);
+        final byId = {for (final e in result.report.entries) e.assetId: e};
+        expect(byId['a1']!.outcome, ExecuteOutcome.removedFromAlbum);
+        expect(byId['a1']!.ownerName, 'X');
+        expect(byId['a2']!.outcome, ExecuteOutcome.failed);
+        expect(byId['a2']!.failureReason, 'nope');
+      },
+    );
 
     test('batches at 100 per call', () async {
       await giveKey('owner-a', 'key-a');
@@ -501,8 +534,12 @@ void main() {
       final ids = List.generate(150, (i) => 'a$i');
 
       transport.stubJsonSequence('/albums/album-1/assets', [
-        [for (final id in ids.take(100)) {'id': id, 'success': true}],
-        [for (final id in ids.skip(100)) {'id': id, 'success': true}],
+        [
+          for (final id in ids.take(100)) {'id': id, 'success': true},
+        ],
+        [
+          for (final id in ids.skip(100)) {'id': id, 'success': true},
+        ],
       ]);
 
       final result = await service.removeFromAlbum(
@@ -518,26 +555,23 @@ void main() {
       expect(result.removed, 150);
     });
 
-    test(
-      'an id in the response outside the requested batch is skipped, not a crash',
-      () async {
-        await giveKey('owner-a', 'album-viewer-key');
-        final album = _album(viewingAccountId: 'owner-a');
-        transport.stubJson('/albums/album-1/assets', [
-          {'id': 'a1', 'success': true},
-          {'id': 'unexpected-id', 'success': true},
-        ]);
+    test('an id in the response outside the requested batch is skipped, not a crash', () async {
+      await giveKey('owner-a', 'album-viewer-key');
+      final album = _album(viewingAccountId: 'owner-a');
+      transport.stubJson('/albums/album-1/assets', [
+        {'id': 'a1', 'success': true},
+        {'id': 'unexpected-id', 'success': true},
+      ]);
 
-        final result = await service.removeFromAlbum(
-          album: album,
-          sourceKey: 'album:album-1',
-          discardEntries: [_entry('a1', ownerId: 'owner-a')],
-        );
+      final result = await service.removeFromAlbum(
+        album: album,
+        sourceKey: 'album:album-1',
+        discardEntries: [_entry('a1', ownerId: 'owner-a')],
+      );
 
-        expect(result.removed, 1);
-        expect(result.report.entries, hasLength(1));
-      },
-    );
+      expect(result.removed, 1);
+      expect(result.report.entries, hasLength(1));
+    });
 
     test('a batch that throws is attributed to every Asset in it, '
         "without losing the other batches' results", () async {
@@ -579,7 +613,9 @@ void main() {
         discardEntries: [_entry('a1', ownerId: 'owner-a')],
       );
 
-      final source = AlbumSource(_album(id: 'album-2', viewingAccountId: 'owner-a'));
+      final source = AlbumSource(
+        _album(id: 'album-2', viewingAccountId: 'owner-a'),
+      );
       expect(await db.executedAtFor(source.executionKey), isNull);
     });
   });

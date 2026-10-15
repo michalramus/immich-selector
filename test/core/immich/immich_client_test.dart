@@ -175,24 +175,27 @@ void main() {
       expect(transport.lastRequest.query, isEmpty);
     });
 
-    test('an empty albumUsers is UnexpectedResponse, not a raw crash', () async {
-      transport.stubJson('/albums', [
-        {
-          'id': 'album-1',
-          'albumName': 'Summer 2020',
-          'assetCount': 42,
-          'createdAt': '2020-06-01T00:00:00.000Z',
-          'updatedAt': '2020-06-01T00:00:00.000Z',
-          'albumUsers': <Object?>[],
-          'shared': false,
-        },
-      ]);
+    test(
+      'an empty albumUsers is UnexpectedResponse, not a raw crash',
+      () async {
+        transport.stubJson('/albums', [
+          {
+            'id': 'album-1',
+            'albumName': 'Summer 2020',
+            'assetCount': 42,
+            'createdAt': '2020-06-01T00:00:00.000Z',
+            'updatedAt': '2020-06-01T00:00:00.000Z',
+            'albumUsers': <Object?>[],
+            'shared': false,
+          },
+        ]);
 
-      await expectLater(
-        client.albums(apiKey: 'secret'),
-        throwsA(isA<UnexpectedResponse>()),
-      );
-    });
+        await expectLater(
+          client.albums(apiKey: 'secret'),
+          throwsA(isA<UnexpectedResponse>()),
+        );
+      },
+    );
   });
 
   group('albumDetail', () {
@@ -271,7 +274,9 @@ void main() {
       expect(transport.lastRequest.method, 'POST');
       expect(transport.lastRequest.jsonBody, {
         'filter': {
-          'albumIds': {'any': ['album-1']},
+          'albumIds': {
+            'any': ['album-1'],
+          },
         },
       });
       expect(page.assets, hasLength(1));
@@ -298,7 +303,9 @@ void main() {
 
       expect(transport.lastRequest.jsonBody, {
         'filter': {
-          'albumIds': {'any': ['album-1']},
+          'albumIds': {
+            'any': ['album-1'],
+          },
         },
         'cursor': 'page-1',
       });
@@ -346,58 +353,67 @@ void main() {
       });
     }
 
-    test('a filter with every field set sends exactly the expected body', () async {
-      stubPage();
+    test(
+      'a filter with every field set sends exactly the expected body',
+      () async {
+        stubPage();
 
-      await client.searchAssets(
-        apiKey: 'secret',
-        filter: ImmichAssetFilter(
-          takenAtFrom: DateTime.utc(2020),
-          takenAtTo: DateTime.utc(2021),
-          inAnyAlbum: false,
-          mediaType: AssetType.video,
-          includeArchived: true,
-          unratedOnly: true,
-          hasPeople: true,
-          minFileSizeBytes: 1000000,
-          favorite: false,
-        ),
-        cursor: 'page-1',
-      );
+        await client.searchAssets(
+          apiKey: 'secret',
+          filter: ImmichAssetFilter(
+            takenAtFrom: DateTime.utc(2020),
+            takenAtTo: DateTime.utc(2021),
+            inAnyAlbum: false,
+            mediaType: AssetType.video,
+            includeArchived: true,
+            unratedOnly: true,
+            hasPeople: true,
+            minFileSizeBytes: 1000000,
+            favorite: false,
+          ),
+          cursor: 'page-1',
+        );
 
-      expect(transport.lastRequest.path, '/search/metadata');
-      expect(transport.lastRequest.method, 'POST');
-      expect(transport.lastRequest.jsonBody, {
-        'filter': {
-          'takenAt': {
-            'gte': '2020-01-01T00:00:00.000Z',
-            'lt': '2021-01-01T00:00:00.000Z',
+        expect(transport.lastRequest.path, '/search/metadata');
+        expect(transport.lastRequest.method, 'POST');
+        expect(transport.lastRequest.jsonBody, {
+          'filter': {
+            'takenAt': {
+              'gte': '2020-01-01T00:00:00.000Z',
+              'lt': '2021-01-01T00:00:00.000Z',
+            },
+            'hasAlbums': {'eq': false},
+            'type': {'eq': 'VIDEO'},
+            'visibility': {
+              'in': ['timeline', 'archive'],
+            },
+            'rating': {'eq': null},
+            'hasPeople': {'eq': true},
+            'fileSizeInBytes': {'gte': 1000000},
+            'isFavorite': {'eq': false},
           },
-          'hasAlbums': {'eq': false},
-          'type': {'eq': 'VIDEO'},
-          'visibility': {
-            'in': ['timeline', 'archive'],
+          'cursor': 'page-1',
+        });
+      },
+    );
+
+    test(
+      'a default filter sends only the always-present visibility key',
+      () async {
+        stubPage();
+
+        await client.searchAssets(
+          apiKey: 'secret',
+          filter: const ImmichAssetFilter(),
+        );
+
+        expect(transport.lastRequest.jsonBody, {
+          'filter': {
+            'visibility': {'eq': 'timeline'},
           },
-          'rating': {'eq': null},
-          'hasPeople': {'eq': true},
-          'fileSizeInBytes': {'gte': 1000000},
-          'isFavorite': {'eq': false},
-        },
-        'cursor': 'page-1',
-      });
-    });
-
-    test('a default filter sends only the always-present visibility key', () async {
-      stubPage();
-
-      await client.searchAssets(apiKey: 'secret', filter: const ImmichAssetFilter());
-
-      expect(transport.lastRequest.jsonBody, {
-        'filter': {
-          'visibility': {'eq': 'timeline'},
-        },
-      });
-    });
+        });
+      },
+    );
 
     test('includeArchived widens visibility to timeline and archive', () async {
       stubPage();
@@ -407,12 +423,9 @@ void main() {
         filter: const ImmichAssetFilter(includeArchived: true),
       );
 
-      expect(
-        _filterOf(transport.lastRequest)['visibility'],
-        {
-          'in': ['timeline', 'archive'],
-        },
-      );
+      expect(_filterOf(transport.lastRequest)['visibility'], {
+        'in': ['timeline', 'archive'],
+      });
     });
 
     test('inAnyAlbum true/false/omitted controls hasAlbums', () async {
@@ -421,20 +434,14 @@ void main() {
         apiKey: 'secret',
         filter: const ImmichAssetFilter(inAnyAlbum: true),
       );
-      expect(
-        _filterOf(transport.lastRequest)['hasAlbums'],
-        {'eq': true},
-      );
+      expect(_filterOf(transport.lastRequest)['hasAlbums'], {'eq': true});
 
       stubPage();
       await client.searchAssets(
         apiKey: 'secret',
         filter: const ImmichAssetFilter(inAnyAlbum: false),
       );
-      expect(
-        _filterOf(transport.lastRequest)['hasAlbums'],
-        {'eq': false},
-      );
+      expect(_filterOf(transport.lastRequest)['hasAlbums'], {'eq': false});
 
       stubPage();
       await client.searchAssets(
@@ -442,9 +449,7 @@ void main() {
         filter: const ImmichAssetFilter(),
       );
       expect(
-        _filterOf(transport.lastRequest).containsKey(
-          'hasAlbums',
-        ),
+        _filterOf(transport.lastRequest).containsKey('hasAlbums'),
         isFalse,
       );
     });
@@ -457,10 +462,7 @@ void main() {
         filter: const ImmichAssetFilter(unratedOnly: true),
       );
 
-      expect(
-        _filterOf(transport.lastRequest)['rating'],
-        {'eq': null},
-      );
+      expect(_filterOf(transport.lastRequest)['rating'], {'eq': null});
     });
 
     test('no cursor on the first page', () async {
@@ -477,55 +479,64 @@ void main() {
       );
     });
 
-    test('sends a given cursor, and surfaces the next one and the total', () async {
-      stubPage(nextCursor: 'page-2', total: 5);
+    test(
+      'sends a given cursor, and surfaces the next one and the total',
+      () async {
+        stubPage(nextCursor: 'page-2', total: 5);
 
-      final page = await client.searchAssets(
-        apiKey: 'secret',
-        filter: const ImmichAssetFilter(),
-        cursor: 'page-1',
-      );
+        final page = await client.searchAssets(
+          apiKey: 'secret',
+          filter: const ImmichAssetFilter(),
+          cursor: 'page-1',
+        );
 
-      expect((transport.lastRequest.jsonBody! as Map)['cursor'], 'page-1');
-      expect(page.nextCursor, 'page-2');
-      expect(page.total, 5);
-      expect(page.assets, hasLength(1));
-    });
+        expect((transport.lastRequest.jsonBody! as Map)['cursor'], 'page-1');
+        expect(page.nextCursor, 'page-2');
+        expect(page.total, 5);
+        expect(page.assets, hasLength(1));
+      },
+    );
   });
 
   group('searchStatistics', () {
-    test('posts the filter to /search/statistics and returns the total', () async {
-      transport.stubJson('/search/statistics', {'total': 42});
+    test(
+      'posts the filter to /search/statistics and returns the total',
+      () async {
+        transport.stubJson('/search/statistics', {'total': 42});
 
-      final total = await client.searchStatistics(
-        apiKey: 'secret',
-        filter: const ImmichAssetFilter(inAnyAlbum: false),
-      );
+        final total = await client.searchStatistics(
+          apiKey: 'secret',
+          filter: const ImmichAssetFilter(inAnyAlbum: false),
+        );
 
-      expect(transport.lastRequest.path, '/search/statistics');
-      expect(transport.lastRequest.method, 'POST');
-      expect(transport.lastRequest.jsonBody, {
-        'filter': {
-          'hasAlbums': {'eq': false},
-          'visibility': {'eq': 'timeline'},
-        },
-      });
-      expect(total, 42);
-    });
+        expect(transport.lastRequest.path, '/search/statistics');
+        expect(transport.lastRequest.method, 'POST');
+        expect(transport.lastRequest.jsonBody, {
+          'filter': {
+            'hasAlbums': {'eq': false},
+            'visibility': {'eq': 'timeline'},
+          },
+        });
+        expect(total, 42);
+      },
+    );
 
-    test('sends no cursor field at all - this endpoint has no paging', () async {
-      transport.stubJson('/search/statistics', {'total': 0});
+    test(
+      'sends no cursor field at all - this endpoint has no paging',
+      () async {
+        transport.stubJson('/search/statistics', {'total': 0});
 
-      await client.searchStatistics(
-        apiKey: 'secret',
-        filter: const ImmichAssetFilter(),
-      );
+        await client.searchStatistics(
+          apiKey: 'secret',
+          filter: const ImmichAssetFilter(),
+        );
 
-      expect(
-        (transport.lastRequest.jsonBody! as Map).containsKey('cursor'),
-        isFalse,
-      );
-    });
+        expect(
+          (transport.lastRequest.jsonBody! as Map).containsKey('cursor'),
+          isFalse,
+        );
+      },
+    );
   });
 
   group('ImmichAssetFilter.toFilterJson', () {
@@ -537,23 +548,24 @@ void main() {
 
     test('takenAtFrom alone sends only gte', () {
       expect(
-        ImmichAssetFilter(takenAtFrom: DateTime.utc(2020)).toFilterJson()['takenAt'],
+        ImmichAssetFilter(takenAtFrom: DateTime.utc(2020))
+            .toFilterJson()['takenAt'],
         {'gte': '2020-01-01T00:00:00.000Z'},
       );
     });
 
     test('takenAtTo alone sends only lt', () {
       expect(
-        ImmichAssetFilter(takenAtTo: DateTime.utc(2021)).toFilterJson()['takenAt'],
+        ImmichAssetFilter(takenAtTo: DateTime.utc(2021))
+            .toFilterJson()['takenAt'],
         {'lt': '2021-01-01T00:00:00.000Z'},
       );
     });
 
     test('mediaType maps to an uppercase type.eq', () {
       expect(
-        const ImmichAssetFilter(
-          mediaType: AssetType.image,
-        ).toFilterJson()['type'],
+        const ImmichAssetFilter(mediaType: AssetType.image)
+            .toFilterJson()['type'],
         {'eq': 'IMAGE'},
       );
     });
@@ -570,9 +582,8 @@ void main() {
 
     test('minFileSizeBytes sends a gte-only fileSizeInBytes filter', () {
       expect(
-        const ImmichAssetFilter(
-          minFileSizeBytes: 500,
-        ).toFilterJson()['fileSizeInBytes'],
+        const ImmichAssetFilter(minFileSizeBytes: 500)
+            .toFilterJson()['fileSizeInBytes'],
         {'gte': 500},
       );
     });
@@ -801,7 +812,10 @@ void main() {
     test('returns the bytes the server served', () async {
       transport.stubBytes('/assets/asset-1/original', bytes);
 
-      final result = await client.originalBytes(apiKey: 'secret', assetId: 'asset-1');
+      final result = await client.originalBytes(
+        apiKey: 'secret',
+        assetId: 'asset-1',
+      );
 
       expect(result, bytes);
     });
@@ -830,7 +844,10 @@ void main() {
     test('sends ids with no force field when force is omitted', () async {
       transport.stubStatus('/assets', 204);
 
-      await client.deleteAssets(apiKey: 'secret', assetIds: ['asset-1', 'asset-2']);
+      await client.deleteAssets(
+        apiKey: 'secret',
+        assetIds: ['asset-1', 'asset-2'],
+      );
 
       expect(transport.lastRequest.method, 'DELETE');
       expect(transport.lastRequest.path, '/assets');
@@ -891,14 +908,17 @@ void main() {
       );
     });
 
-    test('an unreachable server is reported as such, not a rejected key', () async {
-      transport.stubUnreachable('connection refused');
+    test(
+      'an unreachable server is reported as such, not a rejected key',
+      () async {
+        transport.stubUnreachable('connection refused');
 
-      await expectLater(
-        client.deleteAssets(apiKey: 'secret', assetIds: ['asset-1']),
-        throwsA(isA<ServerUnreachable>()),
-      );
-    });
+        await expectLater(
+          client.deleteAssets(apiKey: 'secret', assetIds: ['asset-1']),
+          throwsA(isA<ServerUnreachable>()),
+        );
+      },
+    );
   });
 
   group('removeAssetsFromAlbum', () {

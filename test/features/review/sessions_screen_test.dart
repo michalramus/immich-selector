@@ -86,7 +86,9 @@ void main() {
         immichClientFactoryProvider.overrideWithValue(
           (baseUrl) => ImmichClient(baseUrl: baseUrl, transport: transport),
         ),
-        diskImageCacheProvider.overrideWith((ref) async => InMemoryImageCache()),
+        diskImageCacheProvider.overrideWith(
+          (ref) async => InMemoryImageCache(),
+        ),
       ],
     );
     addTearDown(() => db.close());
@@ -122,9 +124,7 @@ void main() {
 
   testWidgets('lists an open Session with its progress', (tester) async {
     final source = AlbumSource(album('album-1'));
-    await container
-        .read(sessionsServiceProvider)
-        .sync(source, {'a', 'b', 'c'});
+    await container.read(sessionsServiceProvider).sync(source, {'a', 'b', 'c'});
     await db.setKept('a', true);
     await db.markReviewed('b');
 
@@ -152,9 +152,10 @@ void main() {
   ) async {
     stubAlbumAssets('album-1', 2);
     final source = AlbumSource(album('album-1'));
-    await container
-        .read(sessionsServiceProvider)
-        .sync(source, {'album-1-asset-0', 'album-1-asset-1'});
+    await container.read(sessionsServiceProvider).sync(source, {
+      'album-1-asset-0',
+      'album-1-asset-1',
+    });
 
     await pumpSessionsScreen(tester);
     await tester.tap(find.text('Album album-1'));

@@ -20,7 +20,8 @@ import '../../support/fake_transport.dart';
 /// zone, and real-disk correctness is already proven in
 /// `disk_image_cache_test.dart`.
 class _InMemoryImageCache extends DiskImageCache {
-  _InMemoryImageCache() : super(directory: Directory.systemTemp, budgetBytes: 0);
+  _InMemoryImageCache()
+    : super(directory: Directory.systemTemp, budgetBytes: 0);
 
   final Map<String, List<int>> _store = {};
 
@@ -95,13 +96,17 @@ void main() {
     addTearDown(container.dispose);
 
     transport.stubJson('/server/version', {'major': 3, 'minor': 3, 'patch': 0});
-    await container.read(accountsServiceProvider).setServerUrl('https://immich.example');
+    await container
+        .read(accountsServiceProvider)
+        .setServerUrl('https://immich.example');
     transport.stubJson('/users/me', michalUser);
     await container.read(accountsServiceProvider).addAccount('secret-michal');
 
     if (withSecondAccount) {
       transport.stubJson('/users/me', partnerUser);
-      await container.read(accountsServiceProvider).addAccount('secret-partner');
+      await container
+          .read(accountsServiceProvider)
+          .addAccount('secret-partner');
     }
 
     // Default stub so every account's preview/search finds nothing, unless a
@@ -218,41 +223,37 @@ void main() {
     expect(filter['lt'], DateTime(year + 1).toUtc().toIso8601String());
   });
 
-  testWidgets(
-    'choosing "Not in any Album" sends hasAlbums: false',
-    (tester) async {
-      final container = await setUpAccounts();
+  testWidgets('choosing "Not in any Album" sends hasAlbums: false', (
+    tester,
+  ) async {
+    final container = await setUpAccounts();
 
-      await pumpBuilder(tester, container);
-      await tester.ensureVisible(find.text('Not in any Album'));
-      transport.requests.clear();
-      await tester.tap(find.text('Not in any Album'));
-      await tester.pumpAndSettle();
+    await pumpBuilder(tester, container);
+    await tester.ensureVisible(find.text('Not in any Album'));
+    transport.requests.clear();
+    await tester.tap(find.text('Not in any Album'));
+    await tester.pumpAndSettle();
 
-      final request = transport.requests.last;
-      final body = request.jsonBody! as Map;
-      final filter = body['filter']! as Map;
-      expect(filter['hasAlbums'], {'eq': false});
-    },
-  );
+    final request = transport.requests.last;
+    final body = request.jsonBody! as Map;
+    final filter = body['filter']! as Map;
+    expect(filter['hasAlbums'], {'eq': false});
+  });
 
-  testWidgets(
-    'choosing "In an Album" sends hasAlbums: true',
-    (tester) async {
-      final container = await setUpAccounts();
+  testWidgets('choosing "In an Album" sends hasAlbums: true', (tester) async {
+    final container = await setUpAccounts();
 
-      await pumpBuilder(tester, container);
-      await tester.ensureVisible(find.text('In an Album'));
-      transport.requests.clear();
-      await tester.tap(find.text('In an Album'));
-      await tester.pumpAndSettle();
+    await pumpBuilder(tester, container);
+    await tester.ensureVisible(find.text('In an Album'));
+    transport.requests.clear();
+    await tester.tap(find.text('In an Album'));
+    await tester.pumpAndSettle();
 
-      final request = transport.requests.last;
-      final body = request.jsonBody! as Map;
-      final filter = body['filter']! as Map;
-      expect(filter['hasAlbums'], {'eq': true});
-    },
-  );
+    final request = transport.requests.last;
+    final body = request.jsonBody! as Map;
+    final filter = body['filter']! as Map;
+    expect(filter['hasAlbums'], {'eq': true});
+  });
 
   testWidgets(
     'Month mode shows the year picked in Year mode, not a stale one',
@@ -290,11 +291,20 @@ void main() {
 
       // Three rapid keystrokes, none given time to settle - a per-keystroke
       // search would show up here if the debounce weren't working.
-      await tester.enterText(find.byKey(const Key('query-min-size-field')), '5');
+      await tester.enterText(
+        find.byKey(const Key('query-min-size-field')),
+        '5',
+      );
       await tester.pump();
-      await tester.enterText(find.byKey(const Key('query-min-size-field')), '50');
+      await tester.enterText(
+        find.byKey(const Key('query-min-size-field')),
+        '50',
+      );
       await tester.pump();
-      await tester.enterText(find.byKey(const Key('query-min-size-field')), '500');
+      await tester.enterText(
+        find.byKey(const Key('query-min-size-field')),
+        '500',
+      );
       await tester.pump();
 
       expect(
@@ -314,45 +324,44 @@ void main() {
     },
   );
 
-  testWidgets(
-    'choosing "Newest first" reviews the latest Asset first',
-    (tester) async {
-      final container = await setUpAccounts();
-      transport.stubJson(
-        '/search/metadata',
-        searchResponse(
-          total: 2,
-          items: [
-            {
-              'id': 'asset-old',
-              'ownerId': 'user-michal',
-              'originalFileName': 'old.jpg',
-              'fileCreatedAt': '2024-01-01T00:00:00.000Z',
-              'type': 'IMAGE',
-            },
-            {
-              'id': 'asset-new',
-              'ownerId': 'user-michal',
-              'originalFileName': 'new.jpg',
-              'fileCreatedAt': '2024-06-01T00:00:00.000Z',
-              'type': 'IMAGE',
-            },
-          ],
-        ),
-      );
+  testWidgets('choosing "Newest first" reviews the latest Asset first', (
+    tester,
+  ) async {
+    final container = await setUpAccounts();
+    transport.stubJson(
+      '/search/metadata',
+      searchResponse(
+        total: 2,
+        items: [
+          {
+            'id': 'asset-old',
+            'ownerId': 'user-michal',
+            'originalFileName': 'old.jpg',
+            'fileCreatedAt': '2024-01-01T00:00:00.000Z',
+            'type': 'IMAGE',
+          },
+          {
+            'id': 'asset-new',
+            'ownerId': 'user-michal',
+            'originalFileName': 'new.jpg',
+            'fileCreatedAt': '2024-06-01T00:00:00.000Z',
+            'type': 'IMAGE',
+          },
+        ],
+      ),
+    );
 
-      await pumpBuilder(tester, container);
-      await tester.ensureVisible(find.text('Newest first'));
-      await tester.tap(find.text('Newest first'));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const Key('query-start-review')));
-      await tester.tap(find.byKey(const Key('query-start-review')));
-      await tester.pumpAndSettle();
+    await pumpBuilder(tester, container);
+    await tester.ensureVisible(find.text('Newest first'));
+    await tester.tap(find.text('Newest first'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('query-start-review')));
+    await tester.tap(find.byKey(const Key('query-start-review')));
+    await tester.pumpAndSettle();
 
-      expect(find.text('new.jpg'), findsOne);
-      expect(find.text('old.jpg'), findsNothing);
-    },
-  );
+    expect(find.text('new.jpg'), findsOne);
+    expect(find.text('old.jpg'), findsNothing);
+  });
 
   testWidgets('Start Review pushes the Review screen', (tester) async {
     final container = await setUpAccounts();

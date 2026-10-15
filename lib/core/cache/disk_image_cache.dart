@@ -60,12 +60,13 @@ class DiskImageCache {
   }
 
   Future<void> _evictIfOverBudget() async {
-    final entries = directory
-        .listSync()
-        .whereType<File>()
-        .map((f) => (file: f, stat: f.statSync()))
-        .toList()
-      ..sort((a, b) => a.stat.modified.compareTo(b.stat.modified));
+    final entries =
+        directory
+            .listSync()
+            .whereType<File>()
+            .map((f) => (file: f, stat: f.statSync()))
+            .toList()
+          ..sort((a, b) => a.stat.modified.compareTo(b.stat.modified));
 
     var total = entries.fold<int>(0, (sum, e) => sum + e.stat.size);
     for (final entry in entries) {

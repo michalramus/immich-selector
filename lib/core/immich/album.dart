@@ -5,7 +5,10 @@ import 'immich_user.dart';
 /// Immich only computes this for a shared Album's detail — a non-shared
 /// Album has exactly one contributor, its owner, for the whole `assetCount`.
 class ImmichContributorCount {
-  const ImmichContributorCount({required this.userId, required this.assetCount});
+  const ImmichContributorCount({
+    required this.userId,
+    required this.assetCount,
+  });
 
   factory ImmichContributorCount.fromJson(Map<String, Object?> json) =>
       ImmichContributorCount(
@@ -29,7 +32,10 @@ class ImmichContributorCount {
 List<ImmichUser> _membersFromJson(Object? albumUsers) =>
     (albumUsers! as List<Object?>)
         .cast<Map<String, Object?>>()
-        .map((entry) => ImmichUser.fromJson(entry['user']! as Map<String, Object?>))
+        .map(
+          (entry) =>
+              ImmichUser.fromJson(entry['user']! as Map<String, Object?>),
+        )
         .toList();
 
 /// An Album as `GET /albums` lists it: metadata only, no Assets.

@@ -167,17 +167,18 @@ class AppDatabase extends _$AppDatabase {
   // A plain Companion with only `serverUrl`/`cacheBudgetBytes` set leaves the
   // other column untouched on conflict - no read-modify-write, so two of
   // these racing never lets one clobber the other's just-written value.
-  Future<void> setServerUrl(String? url) => into(settings).insertOnConflictUpdate(
-    SettingsCompanion(id: const Value(0), serverUrl: Value(url)),
-  );
+  Future<void> setServerUrl(String? url) => into(settings)
+      .insertOnConflictUpdate(
+        SettingsCompanion(id: const Value(0), serverUrl: Value(url)),
+      );
 
   Future<int?> cacheBudgetBytes() async {
     final row = await select(settings).getSingleOrNull();
     return row?.cacheBudgetBytes;
   }
 
-  Future<void> setCacheBudgetBytes(int? bytes) =>
-      into(settings).insertOnConflictUpdate(
+  Future<void> setCacheBudgetBytes(int? bytes) => into(settings)
+      .insertOnConflictUpdate(
         SettingsCompanion(id: const Value(0), cacheBudgetBytes: Value(bytes)),
       );
 
@@ -186,18 +187,17 @@ class AppDatabase extends _$AppDatabase {
     return row?.defaultMuted;
   }
 
-  Future<void> setDefaultMuted(bool? muted) =>
-      into(settings).insertOnConflictUpdate(
+  Future<void> setDefaultMuted(bool? muted) => into(settings)
+      .insertOnConflictUpdate(
         SettingsCompanion(id: const Value(0), defaultMuted: Value(muted)),
       );
 
   /// When [sourceKey]'s Source was last executed, or null if it never has
   /// been - the "cannot execute twice" guard (ADR-0008).
   Future<DateTime?> executedAtFor(String sourceKey) async {
-    final row =
-        await (select(
-          executedSources,
-        )..where((e) => e.sourceKey.equals(sourceKey))).getSingleOrNull();
+    final row = await (select(
+      executedSources,
+    )..where((e) => e.sourceKey.equals(sourceKey))).getSingleOrNull();
     return row?.executedAt;
   }
 
@@ -233,32 +233,46 @@ class AppDatabase extends _$AppDatabase {
   // Each of these is a single conflict-aware upsert — no read-modify-write —
   // matching the Settings pattern above. `Value.absent()` on a column leaves
   // whatever is already stored untouched rather than overwriting it.
-  Future<void> setKept(String assetId, bool kept) => into(marks).insertOnConflictUpdate(
+  Future<void> setKept(String assetId, bool kept) =>
+      into(marks).insertOnConflictUpdate(
+        MarksCompanion(
+          assetId: Value(assetId),
+          kept: Value(kept),
+          reviewed: kept ? const Value(true) : const Value.absent(),
+        ),
+      );
+
+  Future<void> markReviewed(String assetId) => into(marks)
+      .insertOnConflictUpdate(
+        MarksCompanion(assetId: Value(assetId), reviewed: const Value(true)),
+      );
+
+  Future<void> restoreMark(
+    String assetId, {
+    required bool kept,
+    required bool reviewed,
+  }) => into(marks).insertOnConflictUpdate(
     MarksCompanion(
       assetId: Value(assetId),
       kept: Value(kept),
-      reviewed: kept ? const Value(true) : const Value.absent(),
+      reviewed: Value(reviewed),
     ),
   );
-
-  Future<void> markReviewed(String assetId) => into(marks).insertOnConflictUpdate(
-    MarksCompanion(assetId: Value(assetId), reviewed: const Value(true)),
-  );
-
-  Future<void> restoreMark(String assetId, {required bool kept, required bool reviewed}) =>
-      into(marks).insertOnConflictUpdate(
-        MarksCompanion(assetId: Value(assetId), kept: Value(kept), reviewed: Value(reviewed)),
-      );
 
   /// Writes every row in one transaction, so a bulk apply or undo is atomic
   /// at the DB layer rather than leaving some Assets written and others not
   /// if a write mid-batch failed.
-  Future<void> restoreMarksBulk(Map<String, ({bool kept, bool reviewed})> rows) =>
-      transaction(() async {
-        for (final entry in rows.entries) {
-          await restoreMark(entry.key, kept: entry.value.kept, reviewed: entry.value.reviewed);
-        }
-      });
+  Future<void> restoreMarksBulk(
+    Map<String, ({bool kept, bool reviewed})> rows,
+  ) => transaction(() async {
+    for (final entry in rows.entries) {
+      await restoreMark(
+        entry.key,
+        kept: entry.value.kept,
+        reviewed: entry.value.reviewed,
+      );
+    }
+  });
 
   /// The Marks rows for exactly [assetIds] - narrower than [watchMarks] for
   /// callers (the Sessions list) that only need a handful of Assets' state,
@@ -285,16 +299,14 @@ class AppDatabase extends _$AppDatabase {
     return rows.where((r) => !executedKeys.contains(r.sourceKey)).toList();
   }
 
-  Future<ReviewSessionRow?> sessionRow(String sourceKey) =>
-      (select(
-        reviewSessions,
-      )..where((s) => s.sourceKey.equals(sourceKey))).getSingleOrNull();
+  Future<ReviewSessionRow?> sessionRow(String sourceKey) => (select(
+    reviewSessions,
+  )..where((s) => s.sourceKey.equals(sourceKey))).getSingleOrNull();
 
   Future<Set<String>> sessionAssetIds(String sourceKey) async {
-    final rows =
-        await (select(
-          sessionAssets,
-        )..where((t) => t.sourceKey.equals(sourceKey))).get();
+    final rows = await (select(
+      sessionAssets,
+    )..where((t) => t.sourceKey.equals(sourceKey))).get();
     return rows.map((r) => r.assetId).toSet();
   }
 

@@ -57,14 +57,15 @@ Future<ReviewSet> buildReviewSet(
     }
   }
 
-  final reviewable = entries
-      .where((entry) => !livePhotoVideoIds.contains(entry.assetId))
-      .toList()
-    ..sort(
-      (a, b) => descending
-          ? b.capturedAt.compareTo(a.capturedAt)
-          : a.capturedAt.compareTo(b.capturedAt),
-    );
+  final reviewable =
+      entries
+          .where((entry) => !livePhotoVideoIds.contains(entry.assetId))
+          .toList()
+        ..sort(
+          (a, b) => descending
+              ? b.capturedAt.compareTo(a.capturedAt)
+              : a.capturedAt.compareTo(b.capturedAt),
+        );
 
   return ReviewSet(reviewable);
 }

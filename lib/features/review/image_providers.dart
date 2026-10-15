@@ -32,32 +32,42 @@ Future<List<int>> _fetch(
 
 /// Thumbnail-size bytes for the filmstrip.
 @riverpod
-Future<List<int>> thumbnail(Ref ref, String viewingAccountId, String assetId) => _fetch(
-  ref,
-  viewingAccountId,
-  assetId,
-  '$assetId.${ThumbnailSize.thumbnail.name}',
-  (client, apiKey) =>
-      client.thumbnailBytes(apiKey: apiKey, assetId: assetId, size: ThumbnailSize.thumbnail),
-);
+Future<List<int>> thumbnail(Ref ref, String viewingAccountId, String assetId) =>
+    _fetch(
+      ref,
+      viewingAccountId,
+      assetId,
+      '$assetId.${ThumbnailSize.thumbnail.name}',
+      (client, apiKey) => client.thumbnailBytes(
+        apiKey: apiKey,
+        assetId: assetId,
+        size: ThumbnailSize.thumbnail,
+      ),
+    );
 
 /// Preview-size bytes for the viewer.
 @riverpod
-Future<List<int>> preview(Ref ref, String viewingAccountId, String assetId) => _fetch(
-  ref,
-  viewingAccountId,
-  assetId,
-  '$assetId.${ThumbnailSize.preview.name}',
-  (client, apiKey) =>
-      client.thumbnailBytes(apiKey: apiKey, assetId: assetId, size: ThumbnailSize.preview),
-);
+Future<List<int>> preview(Ref ref, String viewingAccountId, String assetId) =>
+    _fetch(
+      ref,
+      viewingAccountId,
+      assetId,
+      '$assetId.${ThumbnailSize.preview.name}',
+      (client, apiKey) => client.thumbnailBytes(
+        apiKey: apiKey,
+        assetId: assetId,
+        size: ThumbnailSize.preview,
+      ),
+    );
 
 /// Full-resolution bytes, fetched only once the Reviewer zooms past 100%.
 @riverpod
-Future<List<int>> original(Ref ref, String viewingAccountId, String assetId) => _fetch(
-  ref,
-  viewingAccountId,
-  assetId,
-  '$assetId.original',
-  (client, apiKey) => client.originalBytes(apiKey: apiKey, assetId: assetId),
-);
+Future<List<int>> original(Ref ref, String viewingAccountId, String assetId) =>
+    _fetch(
+      ref,
+      viewingAccountId,
+      assetId,
+      '$assetId.original',
+      (client, apiKey) =>
+          client.originalBytes(apiKey: apiKey, assetId: assetId),
+    );

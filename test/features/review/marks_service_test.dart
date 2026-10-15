@@ -62,7 +62,11 @@ void main() {
 
     final mark = (await current())['asset-1']!;
     expect(mark.kept, isFalse);
-    expect(mark.reviewed, isFalse, reason: 'back to fully Unreviewed, not just un-Kept');
+    expect(
+      mark.reviewed,
+      isFalse,
+      reason: 'back to fully Unreviewed, not just un-Kept',
+    );
   });
 
   test('two toggleKeep calls then one undo only reverses the second', () async {
@@ -72,7 +76,11 @@ void main() {
     await marks.undo();
 
     final mark = (await current())['asset-1']!;
-    expect(mark.kept, isTrue, reason: 'back to the state after the first toggle');
+    expect(
+      mark.kept,
+      isTrue,
+      reason: 'back to the state after the first toggle',
+    );
     expect(mark.reviewed, isTrue);
   });
 
@@ -89,35 +97,35 @@ void main() {
     await expectation;
   });
 
-  test(
-    'two toggleKeep calls back-to-back toggle on then off, even before the '
-    'database write (or its watch stream) has landed',
-    () async {
-      // Deliberately not awaited between calls: toggleKeep's own in-memory
-      // state must already reflect the first call by the time the second
-      // one reads it, rather than racing the drift stream's round trip —
-      // see MarksService's class doc for why.
-      final first = marks.toggleKeep('asset-1');
-      final second = marks.toggleKeep('asset-1');
-      await Future.wait([first, second]);
+  test('two toggleKeep calls back-to-back toggle on then off, even before the '
+      'database write (or its watch stream) has landed', () async {
+    // Deliberately not awaited between calls: toggleKeep's own in-memory
+    // state must already reflect the first call by the time the second
+    // one reads it, rather than racing the drift stream's round trip —
+    // see MarksService's class doc for why.
+    final first = marks.toggleKeep('asset-1');
+    final second = marks.toggleKeep('asset-1');
+    await Future.wait([first, second]);
 
-      final mark = (await current())['asset-1']!;
-      expect(mark.kept, isFalse, reason: 'two toggles cancel out');
-      expect(mark.reviewed, isTrue);
+    final mark = (await current())['asset-1']!;
+    expect(mark.kept, isFalse, reason: 'two toggles cancel out');
+    expect(mark.reviewed, isTrue);
+  });
+
+  test(
+    'stateOf reflects a write immediately, ahead of watchMarks catching up',
+    () async {
+      expect(marks.stateOf('asset-1'), MarkState.unreviewed);
+
+      final toggling = marks.toggleKeep('asset-1');
+      expect(
+        marks.stateOf('asset-1').kept,
+        isTrue,
+        reason: 'stateOf must not race the DB write/stream round trip',
+      );
+      await toggling;
     },
   );
-
-  test('stateOf reflects a write immediately, ahead of watchMarks catching up', () async {
-    expect(marks.stateOf('asset-1'), MarkState.unreviewed);
-
-    final toggling = marks.toggleKeep('asset-1');
-    expect(
-      marks.stateOf('asset-1').kept,
-      isTrue,
-      reason: 'stateOf must not race the DB write/stream round trip',
-    );
-    await toggling;
-  });
 
   test('setKeptBulk(true) marks every Asset Keep and Reviewed', () async {
     await marks.setKeptBulk(['asset-1', 'asset-2'], kept: true);
@@ -129,17 +137,24 @@ void main() {
     expect(all['asset-2']!.reviewed, isTrue);
   });
 
-  test('setKeptBulk(false) clears Keep but leaves Reviewed as it was', () async {
-    await marks.setKeptBulk(['asset-1', 'asset-2'], kept: true);
+  test(
+    'setKeptBulk(false) clears Keep but leaves Reviewed as it was',
+    () async {
+      await marks.setKeptBulk(['asset-1', 'asset-2'], kept: true);
 
-    await marks.setKeptBulk(['asset-1', 'asset-2'], kept: false);
+      await marks.setKeptBulk(['asset-1', 'asset-2'], kept: false);
 
-    final all = await current();
-    expect(all['asset-1']!.kept, isFalse);
-    expect(all['asset-1']!.reviewed, isTrue, reason: 'becomes Discard, not Unreviewed');
-    expect(all['asset-2']!.kept, isFalse);
-    expect(all['asset-2']!.reviewed, isTrue);
-  });
+      final all = await current();
+      expect(all['asset-1']!.kept, isFalse);
+      expect(
+        all['asset-1']!.reviewed,
+        isTrue,
+        reason: 'becomes Discard, not Unreviewed',
+      );
+      expect(all['asset-2']!.kept, isFalse);
+      expect(all['asset-2']!.reviewed, isTrue);
+    },
+  );
 
   test('markSelectionReviewed sets Reviewed without touching Keep', () async {
     await marks.setKeptBulk(['asset-1'], kept: true);
@@ -159,7 +174,11 @@ void main() {
     await marks.markSelectionUnreviewed(['asset-1', 'asset-2']);
 
     final all = await current();
-    expect(all['asset-1']!.kept, isFalse, reason: 'shift+R forces a genuinely fresh look');
+    expect(
+      all['asset-1']!.kept,
+      isFalse,
+      reason: 'shift+R forces a genuinely fresh look',
+    );
     expect(all['asset-1']!.reviewed, isFalse);
     expect(all['asset-2']!.kept, isFalse);
     expect(all['asset-2']!.reviewed, isFalse);
@@ -178,30 +197,31 @@ void main() {
     expect(all['asset-2']?.reviewed ?? false, isFalse);
     expect(all['asset-3']?.kept ?? false, isFalse);
     expect(all['asset-3']?.reviewed ?? false, isFalse);
-    expect(marks.canUndo, isFalse, reason: 'the whole bulk action was one undo step');
+    expect(
+      marks.canUndo,
+      isFalse,
+      reason: 'the whole bulk action was one undo step',
+    );
   });
 
-  test(
-    'a fresh instance sees already-persisted marks rather than defaulting '
-    'everything to Unreviewed',
-    () async {
-      await marks.toggleKeep('asset-1');
-      await current();
+  test('a fresh instance sees already-persisted marks rather than defaulting '
+      'everything to Unreviewed', () async {
+    await marks.toggleKeep('asset-1');
+    await current();
 
-      final freshInstance = MarksService(database: db);
-      addTearDown(freshInstance.dispose);
-      // Lets the fresh instance's own watchMarks() subscription receive its
-      // initial snapshot of what's already in the database.
-      await Future<void>.delayed(Duration.zero);
+    final freshInstance = MarksService(database: db);
+    addTearDown(freshInstance.dispose);
+    // Lets the fresh instance's own watchMarks() subscription receive its
+    // initial snapshot of what's already in the database.
+    await Future<void>.delayed(Duration.zero);
 
-      await freshInstance.toggleKeep('asset-1');
+    await freshInstance.toggleKeep('asset-1');
 
-      final mark = (await current())['asset-1']!;
-      expect(
-        mark.kept,
-        isFalse,
-        reason: 'a fresh instance should un-Keep an already-Kept Asset, not re-Keep it',
-      );
-    },
-  );
+    final mark = (await current())['asset-1']!;
+    expect(
+      mark.kept,
+      isFalse,
+      reason: 'a fresh instance should un-Keep an already-Kept Asset, not re-Keep it',
+    );
+  });
 }

@@ -15,4 +15,5 @@ MarksService marksService(Ref ref) {
 /// Every Asset's Review State across the whole app — global, not scoped to
 /// one Review Session, matching how marks are keyed in the database.
 @Riverpod(keepAlive: true)
-Stream<Map<String, MarkState>> marks(Ref ref) => ref.watch(marksServiceProvider).watchMarks();
+Stream<Map<String, MarkState>> marks(Ref ref) =>
+    ref.watch(marksServiceProvider).watchMarks();

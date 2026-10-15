@@ -43,14 +43,20 @@ void main() {
     expect(roundTripped.entries, report.entries);
   });
 
-  test('withOutcome replaces the outcome and reason, keeping everything else', () {
-    final entry = _entry();
-    final updated = entry.withOutcome(ExecuteOutcome.failed, failureReason: 'oops');
+  test(
+    'withOutcome replaces the outcome and reason, keeping everything else',
+    () {
+      final entry = _entry();
+      final updated = entry.withOutcome(
+        ExecuteOutcome.failed,
+        failureReason: 'oops',
+      );
 
-    expect(updated.assetId, entry.assetId);
-    expect(updated.outcome, ExecuteOutcome.failed);
-    expect(updated.failureReason, 'oops');
-  });
+      expect(updated.assetId, entry.assetId);
+      expect(updated.outcome, ExecuteOutcome.failed);
+      expect(updated.failureReason, 'oops');
+    },
+  );
 
   test("withEntries replaces entries, keeping the report's own fields", () {
     final report = ExecuteReport(
@@ -92,26 +98,31 @@ void main() {
       expect(ExecuteReport.fromJson(_readJson(file)).sourceKey, 'album:abc');
     });
 
-    test('writing the same fileName twice overwrites rather than duplicates', () async {
-      final writer = ExecuteReportWriter(dir);
-      final before = ExecuteReport(
-        generatedAt: DateTime(2026, 1, 1),
-        sourceTitle: 'Title',
-        sourceKey: 'album:abc',
-        dryRun: false,
-        entries: [_entry(outcome: ExecuteOutcome.pending)],
-      );
-      final after = before.withEntries([_entry(outcome: ExecuteOutcome.deleted)]);
+    test(
+      'writing the same fileName twice overwrites rather than duplicates',
+      () async {
+        final writer = ExecuteReportWriter(dir);
+        final before = ExecuteReport(
+          generatedAt: DateTime(2026, 1, 1),
+          sourceTitle: 'Title',
+          sourceKey: 'album:abc',
+          dryRun: false,
+          entries: [_entry(outcome: ExecuteOutcome.pending)],
+        );
+        final after = before.withEntries([
+          _entry(outcome: ExecuteOutcome.deleted),
+        ]);
 
-      await writer.write(before, 'execute-run.json');
-      await writer.write(after, 'execute-run.json');
+        await writer.write(before, 'execute-run.json');
+        await writer.write(after, 'execute-run.json');
 
-      expect(dir.listSync().whereType<File>(), hasLength(1));
-      final written = ExecuteReport.fromJson(
-        _readJson(File('${dir.path}/execute-run.json')),
-      );
-      expect(written.entries.single.outcome, ExecuteOutcome.deleted);
-    });
+        expect(dir.listSync().whereType<File>(), hasLength(1));
+        final written = ExecuteReport.fromJson(
+          _readJson(File('${dir.path}/execute-run.json')),
+        );
+        expect(written.entries.single.outcome, ExecuteOutcome.deleted);
+      },
+    );
 
     test('fileNameFor is stable for the same key and timestamp', () {
       final at = DateTime(2026, 1, 2, 3, 4, 5);
@@ -127,13 +138,13 @@ void main() {
         10,
         (i) => '11111111-1111-1111-1111-${i.toString().padLeft(12, '0')}',
       );
-      final longKey = 'query:${jsonEncode({
-        'takenAtFrom': '2024-01-01T00:00:00.000',
-        'takenAtTo': '2025-01-01T00:00:00.000',
-        'accountIds': accountIds,
-      })}';
+      final longKey =
+          'query:${jsonEncode({'takenAtFrom': '2024-01-01T00:00:00.000', 'takenAtTo': '2025-01-01T00:00:00.000', 'accountIds': accountIds})}';
 
-      final name = ExecuteReportWriter.fileNameFor(longKey, DateTime(2026, 1, 1));
+      final name = ExecuteReportWriter.fileNameFor(
+        longKey,
+        DateTime(2026, 1, 1),
+      );
 
       expect(name.length, lessThan(150));
       expect(name, matches(RegExp(r'^[A-Za-z0-9._-]+\.json$')));

@@ -32,7 +32,10 @@ class FakeTransport implements HttpTransport {
     int statusCode = 200,
   }) {
     _byPath[path] = jsonList
-        .map((json) => TransportResponse(statusCode: statusCode, body: jsonEncode(json)))
+        .map(
+          (json) =>
+              TransportResponse(statusCode: statusCode, body: jsonEncode(json)),
+        )
         .toList();
   }
 

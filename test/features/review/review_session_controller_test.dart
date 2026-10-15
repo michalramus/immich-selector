@@ -697,43 +697,40 @@ void main() {
       },
     );
 
-    test(
-      'Owner.assetCount counts what was actually collected, not the '
-      'deprecated total field off the search response',
-      () async {
-        transport.stubJson(
-          '/search/metadata',
-          // A server reporting a stale/wrong `total` (deprecated upstream)
-          // must not leak into the Owner badge - only `items.length` should.
-          {
-            'assets': {
-              'items': [
-                timelineAssetJson('user-michal', 0, DateTime(2024, 1, 1)),
-              ],
-              'count': 1,
-              'total': 999,
-              'nextCursor': null,
-            },
-            'albums': {'items': <Object?>[], 'count': 0, 'total': 0},
+    test('Owner.assetCount counts what was actually collected, not the '
+        'deprecated total field off the search response', () async {
+      transport.stubJson(
+        '/search/metadata',
+        // A server reporting a stale/wrong `total` (deprecated upstream)
+        // must not leak into the Owner badge - only `items.length` should.
+        {
+          'assets': {
+            'items': [
+              timelineAssetJson('user-michal', 0, DateTime(2024, 1, 1)),
+            ],
+            'count': 1,
+            'total': 999,
+            'nextCursor': null,
           },
-        );
+          'albums': {'items': <Object?>[], 'count': 0, 'total': 0},
+        },
+      );
 
-        final query = TimelineQuery.year(2024, accountIds: ['user-michal']);
-        final state = await container.read(
-          reviewSessionProvider(TimelineQuerySource(query)).future,
-        );
+      final query = TimelineQuery.year(2024, accountIds: ['user-michal']);
+      final state = await container.read(
+        reviewSessionProvider(TimelineQuerySource(query)).future,
+      );
 
-        expect(state.owners.single.assetCount, 1);
-      },
-    );
+      expect(state.owners.single.assetCount, 1);
+    });
 
     test(
       'two included Accounts each search separately and merge chronologically',
       () async {
         transport.stubJson('/users/me', partnerUser);
-        await container.read(accountsServiceProvider).addAccount(
-          'secret-partner',
-        );
+        await container
+            .read(accountsServiceProvider)
+            .addAccount('secret-partner');
 
         transport.stubJsonSequence('/search/metadata', [
           searchPage([
@@ -775,10 +772,10 @@ void main() {
         );
         expect(searchRequests[1].headers['x-api-key'], 'secret-partner');
 
-        expect(
-          state.owners.map((o) => (o.id, o.assetCount)).toSet(),
-          {('user-michal', 1), ('user-partner', 2)},
-        );
+        expect(state.owners.map((o) => (o.id, o.assetCount)).toSet(), {
+          ('user-michal', 1),
+          ('user-partner', 2),
+        });
         expect(state.owners.every((o) => o.hasAccount), isTrue);
       },
     );
@@ -787,9 +784,9 @@ void main() {
       'sortDescending reverses the merged Review Set, newest first',
       () async {
         transport.stubJson('/users/me', partnerUser);
-        await container.read(accountsServiceProvider).addAccount(
-          'secret-partner',
-        );
+        await container
+            .read(accountsServiceProvider)
+            .addAccount('secret-partner');
 
         transport.stubJsonSequence('/search/metadata', [
           searchPage([
@@ -818,81 +815,75 @@ void main() {
       },
     );
 
-    test(
-      "a Stack on a Timeline Query entry is fetched with its owning Account's key",
-      () async {
-        transport.stubJson(
-          '/search/metadata',
-          searchPage([
-            {
-              ...timelineAssetJson('user-michal', 0, DateTime(2024, 1, 1)),
-              'stack': {'id': 'stack-1'},
-            },
-          ]),
-        );
-        transport.stubJson('/stacks/stack-1', {
-          'id': 'stack-1',
-          'primaryAssetId': 'user-michal-asset-0',
-          'assets': [
-            timelineAssetJson('user-michal', 0, DateTime(2024, 1, 1)),
-            timelineAssetJson('user-michal', 2, DateTime(2024, 1, 1)),
-          ],
-        });
+    test("a Stack on a Timeline Query entry is fetched with its owning Account's key", () async {
+      transport.stubJson(
+        '/search/metadata',
+        searchPage([
+          {
+            ...timelineAssetJson('user-michal', 0, DateTime(2024, 1, 1)),
+            'stack': {'id': 'stack-1'},
+          },
+        ]),
+      );
+      transport.stubJson('/stacks/stack-1', {
+        'id': 'stack-1',
+        'primaryAssetId': 'user-michal-asset-0',
+        'assets': [
+          timelineAssetJson('user-michal', 0, DateTime(2024, 1, 1)),
+          timelineAssetJson('user-michal', 2, DateTime(2024, 1, 1)),
+        ],
+      });
 
-        final query = TimelineQuery.year(2024, accountIds: ['user-michal']);
-        await container.read(
-          reviewSessionProvider(TimelineQuerySource(query)).future,
-        );
+      final query = TimelineQuery.year(2024, accountIds: ['user-michal']);
+      await container.read(
+        reviewSessionProvider(TimelineQuerySource(query)).future,
+      );
 
-        final stackRequest = transport.requests.singleWhere(
-          (r) => r.path == '/stacks/stack-1',
-        );
-        expect(stackRequest.headers['x-api-key'], 'secret');
-      },
-    );
+      final stackRequest = transport.requests.singleWhere(
+        (r) => r.path == '/stacks/stack-1',
+      );
+      expect(stackRequest.headers['x-api-key'], 'secret');
+    });
 
-    test(
-      'a Stack member owned by a configured but not-included Account still '
-      "resolves, using its own Account's key",
-      () async {
-        transport.stubJson('/users/me', partnerUser);
-        await container.read(accountsServiceProvider).addAccount(
-          'secret-partner',
-        );
+    test('a Stack member owned by a configured but not-included Account still '
+        "resolves, using its own Account's key", () async {
+      transport.stubJson('/users/me', partnerUser);
+      await container
+          .read(accountsServiceProvider)
+          .addAccount('secret-partner');
 
-        // Only user-michal is included in the query, but the Stack this
-        // search turns up has a member owned by user-partner — configured in
-        // this app, just not part of this particular Timeline Query.
-        transport.stubJson(
-          '/search/metadata',
-          searchPage([
-            {
-              ...timelineAssetJson('user-michal', 0, DateTime(2024, 1, 1)),
-              'stack': {'id': 'stack-1'},
-            },
-          ]),
-        );
-        transport.stubJson('/stacks/stack-1', {
-          'id': 'stack-1',
-          'primaryAssetId': 'user-michal-asset-0',
-          'assets': [
-            timelineAssetJson('user-michal', 0, DateTime(2024, 1, 1)),
-            timelineAssetJson('user-partner', 1, DateTime(2024, 1, 1)),
-          ],
-        });
+      // Only user-michal is included in the query, but the Stack this
+      // search turns up has a member owned by user-partner — configured in
+      // this app, just not part of this particular Timeline Query.
+      transport.stubJson(
+        '/search/metadata',
+        searchPage([
+          {
+            ...timelineAssetJson('user-michal', 0, DateTime(2024, 1, 1)),
+            'stack': {'id': 'stack-1'},
+          },
+        ]),
+      );
+      transport.stubJson('/stacks/stack-1', {
+        'id': 'stack-1',
+        'primaryAssetId': 'user-michal-asset-0',
+        'assets': [
+          timelineAssetJson('user-michal', 0, DateTime(2024, 1, 1)),
+          timelineAssetJson('user-partner', 1, DateTime(2024, 1, 1)),
+        ],
+      });
 
-        final query = TimelineQuery.year(2024, accountIds: ['user-michal']);
-        final state = await container.read(
-          reviewSessionProvider(TimelineQuerySource(query)).future,
-        );
+      final query = TimelineQuery.year(2024, accountIds: ['user-michal']);
+      final state = await container.read(
+        reviewSessionProvider(TimelineQuerySource(query)).future,
+      );
 
-        expect(state.reviewSet.length, 2);
-        final partnerEntry = state.reviewSet.entries.singleWhere(
-          (e) => e.assetId == 'user-partner-asset-1',
-        );
-        expect(partnerEntry.viewingAccountId, 'user-partner');
-      },
-    );
+      expect(state.reviewSet.length, 2);
+      final partnerEntry = state.reviewSet.entries.singleWhere(
+        (e) => e.assetId == 'user-partner-asset-1',
+      );
+      expect(partnerEntry.viewingAccountId, 'user-partner');
+    });
 
     test(
       'throws when none of the included Accounts has a usable key',
@@ -903,7 +894,9 @@ void main() {
         );
 
         await expectLater(
-          container.read(reviewSessionProvider(TimelineQuerySource(query)).future),
+          container.read(
+            reviewSessionProvider(TimelineQuerySource(query)).future,
+          ),
           throwsStateError,
         );
       },
@@ -944,27 +937,31 @@ void main() {
         expect(state.diff, isNotNull);
         expect(state.diff!.added, 1);
         expect(state.diff!.removed, 1);
-        expect(
-          state.reviewSet.entries.map((e) => e.assetId),
-          ['asset-0', 'asset-1', 'asset-3'],
-        );
+        expect(state.reviewSet.entries.map((e) => e.assetId), [
+          'asset-0',
+          'asset-1',
+          'asset-3',
+        ]);
       },
     );
 
-    test('marks survive a resume even as the set changes around them', () async {
-      final album = stubAlbum(3);
-      final notifier = container.read(reviewSessionProvider(album).notifier);
-      await container.read(reviewSessionProvider(album).future);
-      await notifier.toggleKeep(); // Keeps asset-0
+    test(
+      'marks survive a resume even as the set changes around them',
+      () async {
+        final album = stubAlbum(3);
+        final notifier = container.read(reviewSessionProvider(album).notifier);
+        await container.read(reviewSessionProvider(album).future);
+        await notifier.toggleKeep(); // Keeps asset-0
 
-      container.invalidate(reviewSessionProvider(album));
-      stubAssets([0, 1]); // asset-2 dropped, nothing new
+        container.invalidate(reviewSessionProvider(album));
+        stubAssets([0, 1]); // asset-2 dropped, nothing new
 
-      await container.read(reviewSessionProvider(album).future);
+        await container.read(reviewSessionProvider(album).future);
 
-      final mark = container.read(marksServiceProvider).stateOf('asset-0');
-      expect(mark.kept, isTrue);
-    });
+        final mark = container.read(marksServiceProvider).stateOf('asset-0');
+        expect(mark.kept, isTrue);
+      },
+    );
 
     test(
       'resuming always lands at the start, not the first Unreviewed entry',
@@ -988,35 +985,32 @@ void main() {
       },
     );
 
-    test(
-      'a sync failure does not block getting into an otherwise-successful fetch',
-      () async {
-        final failingContainer = ProviderContainer(
-          overrides: [
-            appDatabaseProvider.overrideWithValue(db),
-            immichClientFactoryProvider.overrideWithValue(
-              (baseUrl) => ImmichClient(baseUrl: baseUrl, transport: transport),
-            ),
-            diskImageCacheProvider.overrideWith(
-              (ref) async => InMemoryImageCache(),
-            ),
-            sessionsServiceProvider.overrideWithValue(
-              _ThrowingSessionsService(database: db),
-            ),
-          ],
-        );
-        addTearDown(failingContainer.dispose);
+    test('a sync failure does not block getting into an otherwise-successful fetch', () async {
+      final failingContainer = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          immichClientFactoryProvider.overrideWithValue(
+            (baseUrl) => ImmichClient(baseUrl: baseUrl, transport: transport),
+          ),
+          diskImageCacheProvider.overrideWith(
+            (ref) async => InMemoryImageCache(),
+          ),
+          sessionsServiceProvider.overrideWithValue(
+            _ThrowingSessionsService(database: db),
+          ),
+        ],
+      );
+      addTearDown(failingContainer.dispose);
 
-        final album = stubAlbum(3);
+      final album = stubAlbum(3);
 
-        final state = await failingContainer.read(
-          reviewSessionProvider(album).future,
-        );
+      final state = await failingContainer.read(
+        reviewSessionProvider(album).future,
+      );
 
-        expect(state.reviewSet.length, 3);
-        expect(state.diff, isNull);
-      },
-    );
+      expect(state.reviewSet.length, 3);
+      expect(state.diff, isNull);
+    });
   });
 }
 

@@ -122,7 +122,9 @@ class ImmichClient {
       headers: {_apiKeyHeader: apiKey},
       jsonBody: {
         'filter': {
-          'albumIds': {'any': [albumId]},
+          'albumIds': {
+            'any': [albumId],
+          },
         },
         'cursor': ?cursor,
       },

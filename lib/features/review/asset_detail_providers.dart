@@ -15,7 +15,11 @@ Future<ImmichAssetDetail> assetDetail(
   String viewingAccountId,
   String assetId,
 ) async {
-  final (client, apiKey) = await resolveViewingClient(ref, viewingAccountId, assetId);
+  final (client, apiKey) = await resolveViewingClient(
+    ref,
+    viewingAccountId,
+    assetId,
+  );
   return client.assetDetail(apiKey: apiKey, assetId: assetId);
 }
 
@@ -26,6 +30,10 @@ Future<List<ImmichAlbumSummary>> assetAlbums(
   String viewingAccountId,
   String assetId,
 ) async {
-  final (client, apiKey) = await resolveViewingClient(ref, viewingAccountId, assetId);
+  final (client, apiKey) = await resolveViewingClient(
+    ref,
+    viewingAccountId,
+    assetId,
+  );
   return client.albumsContaining(apiKey: apiKey, assetId: assetId);
 }

@@ -64,34 +64,34 @@ class _StalePositionVideoPlayback extends VideoPlayback {
 
 void main() {
   group('VideoPlayback.seek', () {
-    test(
-      'a seekRelative right after resumes from the seek, not a stale position read',
-      () async {
-        final video = _StalePositionVideoPlayback();
+    test('a seekRelative right after resumes from the seek, not a stale position read', () async {
+      final video = _StalePositionVideoPlayback();
 
-        await video.seek(const Duration(seconds: 20));
-        await video.seekRelative(const Duration(seconds: 5));
-
-        expect(video.seeks, [
-          const Duration(seconds: 20),
-          const Duration(seconds: 25),
-        ]);
-      },
-    );
-  });
-
-  group('VideoPlayback.seekRelative', () {
-    test('accumulates rapid relative seeks instead of racing position', () async {
-      final video = FakeVideoPlayback();
-
-      await video.seekRelative(const Duration(seconds: 5));
+      await video.seek(const Duration(seconds: 20));
       await video.seekRelative(const Duration(seconds: 5));
 
       expect(video.seeks, [
-        const Duration(seconds: 5),
-        const Duration(seconds: 10),
+        const Duration(seconds: 20),
+        const Duration(seconds: 25),
       ]);
     });
+  });
+
+  group('VideoPlayback.seekRelative', () {
+    test(
+      'accumulates rapid relative seeks instead of racing position',
+      () async {
+        final video = FakeVideoPlayback();
+
+        await video.seekRelative(const Duration(seconds: 5));
+        await video.seekRelative(const Duration(seconds: 5));
+
+        expect(video.seeks, [
+          const Duration(seconds: 5),
+          const Duration(seconds: 10),
+        ]);
+      },
+    );
 
     test('clamps at Duration.zero', () async {
       final video = FakeVideoPlayback();
@@ -107,19 +107,19 @@ void main() {
       await video.seekRelative(const Duration(seconds: 25));
       await video.seekRelative(const Duration(seconds: 25));
 
-      expect(video.seeks, [
-        const Duration(seconds: 25),
-        video.duration,
-      ]);
+      expect(video.seeks, [const Duration(seconds: 25), video.duration]);
     });
 
-    test('tracks positions reported by the stream, not only its own seeks', () async {
-      final video = FakeVideoPlayback();
+    test(
+      'tracks positions reported by the stream, not only its own seeks',
+      () async {
+        final video = FakeVideoPlayback();
 
-      await video.seek(const Duration(seconds: 12));
-      await video.seekRelative(const Duration(seconds: 3));
+        await video.seek(const Duration(seconds: 12));
+        await video.seekRelative(const Duration(seconds: 3));
 
-      expect(video.seeks.last, const Duration(seconds: 15));
-    });
+        expect(video.seeks.last, const Duration(seconds: 15));
+      },
+    );
   });
 }

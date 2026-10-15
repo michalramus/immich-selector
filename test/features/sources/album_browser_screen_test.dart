@@ -17,12 +17,73 @@ import '../../support/fake_transport.dart';
 
 /// A minimal valid 1x1 transparent PNG, so `Image.memory` decodes cleanly.
 const _onePixelPng = <int>[
-  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
-  0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-  0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
-  0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-  0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
-  0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+  0x89,
+  0x50,
+  0x4E,
+  0x47,
+  0x0D,
+  0x0A,
+  0x1A,
+  0x0A,
+  0x00,
+  0x00,
+  0x00,
+  0x0D,
+  0x49,
+  0x48,
+  0x44,
+  0x52,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x00,
+  0x01,
+  0x08,
+  0x06,
+  0x00,
+  0x00,
+  0x00,
+  0x1F,
+  0x15,
+  0xC4,
+  0x89,
+  0x00,
+  0x00,
+  0x00,
+  0x0A,
+  0x49,
+  0x44,
+  0x41,
+  0x54,
+  0x78,
+  0x9C,
+  0x63,
+  0x00,
+  0x01,
+  0x00,
+  0x00,
+  0x05,
+  0x00,
+  0x01,
+  0x0D,
+  0x0A,
+  0x2D,
+  0xB4,
+  0x00,
+  0x00,
+  0x00,
+  0x00,
+  0x49,
+  0x45,
+  0x4E,
+  0x44,
+  0xAE,
+  0x42,
+  0x60,
+  0x82,
 ];
 
 /// Stands in for the real disk cache. `DiskImageCache` does genuine file
@@ -31,7 +92,8 @@ const _onePixelPng = <int>[
 /// real OS-backed async gaps. Real-disk correctness is already proven in
 /// `disk_image_cache_test.dart`; this screen's tests just need *a* cache.
 class _InMemoryImageCache extends DiskImageCache {
-  _InMemoryImageCache() : super(directory: Directory.systemTemp, budgetBytes: 0);
+  _InMemoryImageCache()
+    : super(directory: Directory.systemTemp, budgetBytes: 0);
 
   final Map<String, List<int>> _store = {};
 
@@ -71,7 +133,9 @@ void main() {
     'assetCount': assetCount,
     'owner': michalUser,
     'shared': shared,
-    'albumUsers': members.map((user) => {'user': user, 'role': 'editor'}).toList(),
+    'albumUsers': members
+        .map((user) => {'user': user, 'role': 'editor'})
+        .toList(),
     'albumThumbnailAssetId': thumbnailAssetId,
     'createdAt': (createdAt ?? DateTime(2024)).toIso8601String(),
     'updatedAt': (updatedAt ?? DateTime(2024)).toIso8601String(),
@@ -101,7 +165,9 @@ void main() {
     addTearDown(() => db.close());
 
     transport.stubJson('/server/version', {'major': 3, 'minor': 3, 'patch': 0});
-    await container.read(accountsServiceProvider).setServerUrl('https://immich.example');
+    await container
+        .read(accountsServiceProvider)
+        .setServerUrl('https://immich.example');
     transport.stubJson('/users/me', michalUser);
     await container.read(accountsServiceProvider).addAccount('secret');
     return container;
@@ -394,23 +460,24 @@ void main() {
       expect(find.text('Alpha'), findsOne);
     });
 
-    testWidgets('Year grouping falls back to none while sorted by a date that disables it', (
-      tester,
-    ) async {
-      final container = await setUpAccount();
-      transport.stubJson('/albums', albumsFor2021And2023());
+    testWidgets(
+      'Year grouping falls back to none while sorted by a date that disables it',
+      (tester) async {
+        final container = await setUpAccount();
+        transport.stubJson('/albums', albumsFor2021And2023());
 
-      await pumpBrowser(tester, container);
-      await tester.tap(find.byKey(const Key('album-sort-menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Date created'), warnIfMissed: false);
-      await tester.pumpAndSettle();
+        await pumpBrowser(tester, container);
+        await tester.tap(find.byKey(const Key('album-sort-menu')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Date created'), warnIfMissed: false);
+        await tester.pumpAndSettle();
 
-      // Falls back to no grouping while Year is disabled, without losing
-      // the Reviewer's actual choice of Year - see album_sort_test.dart for
-      // AlbumGroupBy.isDisabledFor and the re-enabling behaviour directly.
-      expect(find.text('2023'), findsNothing);
-      expect(find.text('2021'), findsNothing);
-    });
+        // Falls back to no grouping while Year is disabled, without losing
+        // the Reviewer's actual choice of Year - see album_sort_test.dart for
+        // AlbumGroupBy.isDisabledFor and the re-enabling behaviour directly.
+        expect(find.text('2023'), findsNothing);
+        expect(find.text('2021'), findsNothing);
+      },
+    );
   });
 }

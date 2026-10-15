@@ -40,14 +40,18 @@ void main() {
     transport = FakeTransport();
     FakeKeychain.install();
     db = AppDatabase(NativeDatabase.memory());
-    reportsDir = await Directory.systemTemp.createTemp('execute_providers_test');
+    reportsDir = await Directory.systemTemp.createTemp(
+      'execute_providers_test',
+    );
     container = ProviderContainer(
       overrides: [
         appDatabaseProvider.overrideWithValue(db),
         immichClientFactoryProvider.overrideWithValue(
           (baseUrl) => ImmichClient(baseUrl: baseUrl, transport: transport),
         ),
-        diskImageCacheProvider.overrideWith((ref) async => InMemoryImageCache()),
+        diskImageCacheProvider.overrideWith(
+          (ref) async => InMemoryImageCache(),
+        ),
         executeReportsDirectoryProvider.overrideWith((ref) async => reportsDir),
       ],
     );
@@ -94,25 +98,22 @@ void main() {
     );
   }
 
-  test(
-    'executePlanProvider wires the Review Set, marks and known-keyed '
-    'Accounts into buildExecutePlan',
-    () async {
-      final source = stubAlbum(3);
+  test('executePlanProvider wires the Review Set, marks and known-keyed '
+      'Accounts into buildExecutePlan', () async {
+    final source = stubAlbum(3);
 
-      final plan = await container.read(executePlanProvider(source).future);
+    final plan = await container.read(executePlanProvider(source).future);
 
-      // Nothing has been marked, so every Asset is still Unreviewed - this
-      // alone proves the provider carried the real Review Set and the real
-      // (empty) marks map through, not a stub.
-      expect(plan.kept, 0);
-      expect(plan.discarded, 0);
-      expect(plan.unreviewed, 3);
-      expect(plan.locked, 0);
-      expect(plan.owners.single.ownerId, 'user-michal');
-      expect(plan.owners.single.hasAccount, isTrue);
-    },
-  );
+    // Nothing has been marked, so every Asset is still Unreviewed - this
+    // alone proves the provider carried the real Review Set and the real
+    // (empty) marks map through, not a stub.
+    expect(plan.kept, 0);
+    expect(plan.discarded, 0);
+    expect(plan.unreviewed, 3);
+    expect(plan.locked, 0);
+    expect(plan.owners.single.ownerId, 'user-michal');
+    expect(plan.owners.single.hasAccount, isTrue);
+  });
 
   test(
     'accountIdsWithKeysProvider reflects the Accounts this app holds a key for',
@@ -133,7 +134,9 @@ void main() {
     await container.read(executePlanProvider(source).future);
     transport.requests.clear();
 
-    final notifier = container.read(executeRunControllerProvider(source).notifier);
+    final notifier = container.read(
+      executeRunControllerProvider(source).notifier,
+    );
     await notifier.runDryRun();
 
     final phase = container.read(executeRunControllerProvider(source));
@@ -155,7 +158,9 @@ void main() {
       final executedAt = DateTime(2024, 6, 1);
       await db.markExecuted(source.executionKey, executedAt);
 
-      final notifier = container.read(executeRunControllerProvider(source).notifier);
+      final notifier = container.read(
+        executeRunControllerProvider(source).notifier,
+      );
       await notifier.runReal(treatUnreviewedAsDiscard: true);
 
       final phase = container.read(executeRunControllerProvider(source));
@@ -169,50 +174,49 @@ void main() {
     },
   );
 
-  test(
-    'a provider throwing before service.run() is called still lands in '
-    'ExecuteRunFailed, not an uncaught error',
-    () async {
-      // A deliberately unconfigured server - executeServiceProvider's own
-      // "No server configured" StateError is read inside _run's try block
-      // (ahead of reviewSessionProvider, which is never reached here), so
-      // this exercises the real throw this fix guards against rather than a
-      // synthetic one.
-      final freshDb = AppDatabase(NativeDatabase.memory());
-      addTearDown(freshDb.close);
-      final freshContainer = ProviderContainer(
-        overrides: [
-          appDatabaseProvider.overrideWithValue(freshDb),
-          immichClientFactoryProvider.overrideWithValue(
-            (baseUrl) => ImmichClient(baseUrl: baseUrl, transport: transport),
-          ),
-          diskImageCacheProvider.overrideWith((ref) async => InMemoryImageCache()),
-        ],
-      );
-      addTearDown(freshContainer.dispose);
-
-      final source = AlbumSource(
-        Album(
-          id: 'album-unconfigured',
-          name: 'Unconfigured',
-          assetCount: 0,
-          createdAt: DateTime(2024),
-          updatedAt: DateTime(2024),
-          viewingAccountId: 'user-michal',
-          owners: const [owner],
+  test('a provider throwing before service.run() is called still lands in '
+      'ExecuteRunFailed, not an uncaught error', () async {
+    // A deliberately unconfigured server - executeServiceProvider's own
+    // "No server configured" StateError is read inside _run's try block
+    // (ahead of reviewSessionProvider, which is never reached here), so
+    // this exercises the real throw this fix guards against rather than a
+    // synthetic one.
+    final freshDb = AppDatabase(NativeDatabase.memory());
+    addTearDown(freshDb.close);
+    final freshContainer = ProviderContainer(
+      overrides: [
+        appDatabaseProvider.overrideWithValue(freshDb),
+        immichClientFactoryProvider.overrideWithValue(
+          (baseUrl) => ImmichClient(baseUrl: baseUrl, transport: transport),
         ),
-      );
-      freshContainer.listen(executeRunControllerProvider(source), (_, _) {});
+        diskImageCacheProvider.overrideWith(
+          (ref) async => InMemoryImageCache(),
+        ),
+      ],
+    );
+    addTearDown(freshContainer.dispose);
 
-      final notifier = freshContainer.read(
-        executeRunControllerProvider(source).notifier,
-      );
-      await notifier.runDryRun();
+    final source = AlbumSource(
+      Album(
+        id: 'album-unconfigured',
+        name: 'Unconfigured',
+        assetCount: 0,
+        createdAt: DateTime(2024),
+        updatedAt: DateTime(2024),
+        viewingAccountId: 'user-michal',
+        owners: const [owner],
+      ),
+    );
+    freshContainer.listen(executeRunControllerProvider(source), (_, _) {});
 
-      expect(
-        freshContainer.read(executeRunControllerProvider(source)),
-        isA<ExecuteRunFailed>(),
-      );
-    },
-  );
+    final notifier = freshContainer.read(
+      executeRunControllerProvider(source).notifier,
+    );
+    await notifier.runDryRun();
+
+    expect(
+      freshContainer.read(executeRunControllerProvider(source)),
+      isA<ExecuteRunFailed>(),
+    );
+  });
 }

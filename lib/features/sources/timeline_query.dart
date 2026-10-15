@@ -271,7 +271,8 @@ class TimelineQuery {
     }
 
     if (from == null && to == null) return 'Timeline Query';
-    if (from == null) return 'until ${formatDate(to!.subtract(const Duration(days: 1)))}';
+    if (from == null)
+      return 'until ${formatDate(to!.subtract(const Duration(days: 1)))}';
     if (to == null) return 'from ${formatDate(from)}';
     return '${formatDate(from)} – ${formatDate(to.subtract(const Duration(days: 1)))}';
   }

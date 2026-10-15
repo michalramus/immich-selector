@@ -25,20 +25,29 @@ class MarkState {
 
 /// Live Keep/Discard/Unreviewed counts over one Review Set.
 class ReviewCounts {
-  const ReviewCounts({required this.kept, required this.discarded, required this.unreviewed});
+  const ReviewCounts({
+    required this.kept,
+    required this.discarded,
+    required this.unreviewed,
+  });
 
   final int kept;
   final int discarded;
   final int unreviewed;
 }
 
-ReviewCounts computeReviewCounts(ReviewSet reviewSet, Map<String, MarkState> marks) =>
-    reviewCountsFor(reviewSet.entries.map((entry) => entry.assetId), marks);
+ReviewCounts computeReviewCounts(
+  ReviewSet reviewSet,
+  Map<String, MarkState> marks,
+) => reviewCountsFor(reviewSet.entries.map((entry) => entry.assetId), marks);
 
 /// Same tally as [computeReviewCounts], over bare Asset ids rather than a
 /// full [ReviewSet] - what the Sessions list (#9) needs for progress counts
 /// without reconstructing a Review Set just to read them.
-ReviewCounts reviewCountsFor(Iterable<String> assetIds, Map<String, MarkState> marks) {
+ReviewCounts reviewCountsFor(
+  Iterable<String> assetIds,
+  Map<String, MarkState> marks,
+) {
   var kept = 0;
   var discarded = 0;
   var unreviewed = 0;
@@ -71,7 +80,10 @@ class MarksService {
   MarksService({required AppDatabase database}) : _db = database {
     _subscription = _db.watchMarks().listen((rows) {
       for (final row in rows) {
-        _current[row.assetId] = MarkState(kept: row.kept, reviewed: row.reviewed);
+        _current[row.assetId] = MarkState(
+          kept: row.kept,
+          reviewed: row.reviewed,
+        );
       }
     });
   }
@@ -87,7 +99,10 @@ class MarksService {
   late final StreamSubscription<List<MarkRow>> _subscription;
 
   Stream<Map<String, MarkState>> watchMarks() => _db.watchMarks().map(
-    (rows) => {for (final row in rows) row.assetId: MarkState(kept: row.kept, reviewed: row.reviewed)},
+    (rows) => {
+      for (final row in rows)
+        row.assetId: MarkState(kept: row.kept, reviewed: row.reviewed),
+    },
   );
 
   bool get canUndo => _undo.isNotEmpty;
@@ -100,7 +115,8 @@ class MarksService {
   /// instead of the stream-backed provider, for the same reason `toggleKeep`
   /// itself reads `_current` rather than a snapshot: two decisions made close
   /// enough together must never both compute against the same stale state.
-  MarkState stateOf(String assetId) => _current[assetId] ?? MarkState.unreviewed;
+  MarkState stateOf(String assetId) =>
+      _current[assetId] ?? MarkState.unreviewed;
 
   void dispose() => _subscription.cancel();
 
@@ -108,7 +124,10 @@ class MarksService {
   /// see the class doc for why that's safer than a caller-supplied snapshot.
   Future<void> toggleKeep(String assetId) async {
     final previous = _current[assetId] ?? MarkState.unreviewed;
-    final next = MarkState(kept: !previous.kept, reviewed: previous.reviewed || !previous.kept);
+    final next = MarkState(
+      kept: !previous.kept,
+      reviewed: previous.reviewed || !previous.kept,
+    );
     _current[assetId] = next;
     _undo.add([_UndoEntry(assetId, previous)]);
     try {
@@ -125,17 +144,20 @@ class MarksService {
   /// Reviewed as each Asset's own, same as `toggleKeep`'s "off" branch —
   /// clearing Keep makes a Reviewed Asset a Discard, never silently
   /// Unreviewed.
-  Future<void> setKeptBulk(Iterable<String> assetIds, {required bool kept}) => _applyBulk(
-    assetIds,
-    (previous) => kept
-        ? const MarkState(kept: true, reviewed: true)
-        : MarkState(kept: false, reviewed: previous.reviewed),
-  );
+  Future<void> setKeptBulk(Iterable<String> assetIds, {required bool kept}) =>
+      _applyBulk(
+        assetIds,
+        (previous) => kept
+            ? const MarkState(kept: true, reviewed: true)
+            : MarkState(kept: false, reviewed: previous.reviewed),
+      );
 
   /// Marks every Asset in [assetIds] Reviewed without touching Keep — `R`,
   /// for Assets judged Discard straight from the grid.
-  Future<void> markSelectionReviewed(Iterable<String> assetIds) =>
-      _applyBulk(assetIds, (previous) => MarkState(kept: previous.kept, reviewed: true));
+  Future<void> markSelectionReviewed(Iterable<String> assetIds) => _applyBulk(
+    assetIds,
+    (previous) => MarkState(kept: previous.kept, reviewed: true),
+  );
 
   /// Resets every Asset in [assetIds] fully to Unreviewed, Keep included —
   /// `shift+R`, so a second look is a genuinely fresh judgement rather than
@@ -158,7 +180,8 @@ class MarksService {
     }
     nextStates.forEach((id, next) => _current[id] = next);
     final group = [
-      for (final entry in previousStates.entries) _UndoEntry(entry.key, entry.value),
+      for (final entry in previousStates.entries)
+        _UndoEntry(entry.key, entry.value),
     ];
     _undo.add(group);
     try {
@@ -197,7 +220,8 @@ class MarksService {
     if (_undo.isEmpty) return;
     final group = _undo.removeLast();
     final beforeUndo = {
-      for (final entry in group) entry.assetId: _current[entry.assetId] ?? MarkState.unreviewed,
+      for (final entry in group)
+        entry.assetId: _current[entry.assetId] ?? MarkState.unreviewed,
     };
     for (final entry in group) {
       _current[entry.assetId] = entry.previous;
@@ -205,7 +229,10 @@ class MarksService {
     try {
       await _db.restoreMarksBulk({
         for (final entry in group)
-          entry.assetId: (kept: entry.previous.kept, reviewed: entry.previous.reviewed),
+          entry.assetId: (
+            kept: entry.previous.kept,
+            reviewed: entry.previous.reviewed,
+          ),
       });
     } catch (_) {
       for (final entry in group) {

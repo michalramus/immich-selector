@@ -298,8 +298,8 @@ class _ReviewShellState extends ConsumerState<_ReviewShell> {
             notifier.selectAll,
         LogicalKeySet(LogicalKeyboardKey.keyG): widget.onToggleMode,
         LogicalKeySet(LogicalKeyboardKey.keyI): widget.onToggleInfoPanel,
-        LogicalKeySet(LogicalKeyboardKey.meta, LogicalKeyboardKey.enter):
-            () => Navigator.of(context).push(
+        LogicalKeySet(LogicalKeyboardKey.meta, LogicalKeyboardKey.enter): () =>
+            Navigator.of(context).push(
               MaterialPageRoute<void>(
                 builder: (_) => ExecuteScreen(source: source),
               ),
@@ -788,7 +788,8 @@ class _VideoControlsState extends State<_VideoControls> {
       initialData: widget.video.duration,
       builder: (context, durationSnapshot) {
         final duration = durationSnapshot.data ?? Duration.zero;
-        final position = _dragPosition ?? positionSnapshot.data ?? Duration.zero;
+        final position =
+            _dragPosition ?? positionSnapshot.data ?? Duration.zero;
         final maxMs = duration.inMilliseconds.toDouble();
         final hasDuration = maxMs > 0;
         final valueMs = position.inMilliseconds.toDouble().clamp(
@@ -1131,7 +1132,10 @@ class _AlbumList extends StatelessWidget {
 /// yet - the same two cases `album_browser_screen.dart`'s own `_AlbumThumbnail`
 /// handles, at a smaller size to fit this list.
 class _AlbumThumbnail extends ConsumerWidget {
-  const _AlbumThumbnail({required this.viewingAccountId, required this.assetId});
+  const _AlbumThumbnail({
+    required this.viewingAccountId,
+    required this.assetId,
+  });
 
   final String viewingAccountId;
   final String? assetId;
@@ -1180,7 +1184,9 @@ String _formatBytes(int bytes) {
     value /= 1024;
     unitIndex++;
   }
-  final formatted = unitIndex == 0 ? value.toStringAsFixed(0) : value.toStringAsFixed(1);
+  final formatted = unitIndex == 0
+      ? value.toStringAsFixed(0)
+      : value.toStringAsFixed(1);
   return '$formatted ${units[unitIndex]}';
 }
 
@@ -1237,7 +1243,8 @@ class _FilmstripState extends ConsumerState<_Filmstrip> {
     if (!_controller.hasClients) return;
     final viewport = _controller.position.viewportDimension;
     final target =
-        (widget.state.currentIndex * _tileExtent) - (viewport - _tileExtent) / 2;
+        (widget.state.currentIndex * _tileExtent) -
+        (viewport - _tileExtent) / 2;
     final clamped = target.clamp(0.0, _controller.position.maxScrollExtent);
 
     if (animate) {
@@ -1322,7 +1329,8 @@ class _FilmstripState extends ConsumerState<_Filmstrip> {
                 color: isCurrent
                     ? Theme.of(context).colorScheme.primary
                     : isSelected
-                    ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.6)
+                    ? Theme.of(context).colorScheme.primary
+                          .withValues(alpha: 0.6)
                     : Colors.transparent,
                 width: 3,
               ),

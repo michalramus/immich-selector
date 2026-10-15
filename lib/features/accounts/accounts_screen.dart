@@ -43,10 +43,12 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
       if (url != null && mounted) _serverController.text = url;
     });
     ref.read(cacheBudgetBytesProvider.future).then((bytes) {
-      if (mounted) _cacheController.text = _formatGb(bytes ?? defaultCacheBudgetBytes);
+      if (mounted)
+        _cacheController.text = _formatGb(bytes ?? defaultCacheBudgetBytes);
     });
     ref.read(videoMutedSettingProvider.future).then((muted) {
-      if (mounted) setState(() => _videoMutedByDefault = muted ?? defaultVideoMuted);
+      if (mounted)
+        setState(() => _videoMutedByDefault = muted ?? defaultVideoMuted);
     });
   }
 
@@ -101,12 +103,15 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
   String _unexpected(Object error) =>
       'Something went wrong and the app could not explain it: $error';
 
-  String _formatGb(int bytes) => (bytes / (1024 * 1024 * 1024)).toStringAsFixed(1);
+  String _formatGb(int bytes) =>
+      (bytes / (1024 * 1024 * 1024)).toStringAsFixed(1);
 
   Future<void> _saveCacheBudget() async {
     final gb = double.tryParse(_cacheController.text.trim());
     if (gb == null || gb <= 0) {
-      setState(() => _cacheError = 'Enter a cache size in GB greater than zero.');
+      setState(
+        () => _cacheError = 'Enter a cache size in GB greater than zero.',
+      );
       return;
     }
     setState(() {
@@ -289,7 +294,9 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                   helperText:
                       'Oldest cached thumbnails and previews are evicted first',
                 ),
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
                 onSubmitted: (_) => _busy ? null : _saveCacheBudget(),
               ),
               const SizedBox(height: 12),

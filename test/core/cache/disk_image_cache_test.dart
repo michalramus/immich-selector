@@ -103,28 +103,31 @@ void main() {
     expect(calls, 1);
   });
 
-  test('reading an entry refreshes its recency, sparing it from eviction', () async {
-    cache = cacheWithBudget(3);
-    await cache.getOrFetch('a', () async => [1]);
-    await _setMtime(dir, 'a', DateTime(2026, 1, 1));
-    await cache.getOrFetch('b', () async => [2]);
-    await _setMtime(dir, 'b', DateTime(2026, 1, 2));
-    await cache.getOrFetch('c', () async => [3]);
-    await _setMtime(dir, 'c', DateTime(2026, 1, 3));
+  test(
+    'reading an entry refreshes its recency, sparing it from eviction',
+    () async {
+      cache = cacheWithBudget(3);
+      await cache.getOrFetch('a', () async => [1]);
+      await _setMtime(dir, 'a', DateTime(2026, 1, 1));
+      await cache.getOrFetch('b', () async => [2]);
+      await _setMtime(dir, 'b', DateTime(2026, 1, 2));
+      await cache.getOrFetch('c', () async => [3]);
+      await _setMtime(dir, 'c', DateTime(2026, 1, 3));
 
-    // Touch 'a' so it is now the most-recently-used, despite having the
-    // oldest original mtime.
-    await cache.getOrFetch('a', () async => fail('should be cached'));
-    await _setMtime(dir, 'a', DateTime(2026, 1, 4));
+      // Touch 'a' so it is now the most-recently-used, despite having the
+      // oldest original mtime.
+      await cache.getOrFetch('a', () async => fail('should be cached'));
+      await _setMtime(dir, 'a', DateTime(2026, 1, 4));
 
-    // Force an eviction: 'b' is now the oldest untouched entry, not 'a'.
-    await cache.getOrFetch('d', () async => [4]);
+      // Force an eviction: 'b' is now the oldest untouched entry, not 'a'.
+      await cache.getOrFetch('d', () async => [4]);
 
-    expect(File('${dir.path}/a').existsSync(), isTrue);
-    expect(File('${dir.path}/b').existsSync(), isFalse);
-    expect(File('${dir.path}/c').existsSync(), isTrue);
-    expect(File('${dir.path}/d').existsSync(), isTrue);
-  });
+      expect(File('${dir.path}/a').existsSync(), isTrue);
+      expect(File('${dir.path}/b').existsSync(), isFalse);
+      expect(File('${dir.path}/c').existsSync(), isTrue);
+      expect(File('${dir.path}/d').existsSync(), isTrue);
+    },
+  );
 }
 
 Future<void> _setMtime(Directory dir, String key, DateTime time) =>

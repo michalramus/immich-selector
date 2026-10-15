@@ -60,14 +60,13 @@ import '../support/fake_keychain.dart';
 /// Immich's side expects.
 String _fakeUuid() {
   final random = Random();
-  String hex(int digits) => List.generate(
-    digits,
-    (_) => random.nextInt(16).toRadixString(16),
-  ).join();
+  String hex(int digits) =>
+      List.generate(digits, (_) => random.nextInt(16).toRadixString(16)).join();
   return '${hex(8)}-${hex(4)}-4${hex(3)}-a${hex(3)}-${hex(12)}';
 }
 
-final _runIntegration = Platform.environment['RUN_IMMICH_INTEGRATION_TESTS'] == '1';
+final _runIntegration =
+    Platform.environment['RUN_IMMICH_INTEGRATION_TESTS'] == '1';
 
 // Matches docker-compose.test.yml's fixed, non-default port. Never derived
 // from anything configurable - see the file header.
@@ -106,7 +105,9 @@ void main() {
       expect(result.dryRun, isTrue);
       expect(result.report.entries, hasLength(2));
       expect(
-        result.report.entries.every((e) => e.outcome == ExecuteOutcome.wouldDelete),
+        result.report.entries.every(
+          (e) => e.outcome == ExecuteOutcome.wouldDelete,
+        ),
         isTrue,
       );
       // Zero DELETE requests went out - checked the only way available
@@ -141,74 +142,74 @@ void main() {
       },
     );
 
-    test('a Locked Owner\'s Asset is never touched and is named in the report', () async {
-      final fixture = await _Fixture.create();
-      addTearDown(fixture.dispose);
-
-      final locked = seeded.user3Assets[0];
-      final deletable = seeded.adminAssets[2];
-      final entries = [locked, deletable];
-      await fixture.markDiscard(entries);
-
-      final result = await fixture.service.run(
-        source: _sourceFor(seeded, entries),
-        reviewSet: ReviewSet(entries),
-        // user3 is deliberately never registered as an Account - see
-        // _seedServer - so this app holds no key for them at all.
-        accountIdsWithKeys: {seeded.adminId, seeded.user2Id},
-        ownersForDisplay: seeded.owners,
-        dryRun: false,
-      );
-
-      expect(result.locked, 1);
-      expect(await _assetExists(seeded, locked.assetId), isTrue);
-      expect(await _assetExists(seeded, deletable.assetId), isFalse);
-
-      final lockedReportEntry = result.report.entries.firstWhere(
-        (e) => e.assetId == locked.assetId,
-      );
-      expect(lockedReportEntry.outcome, ExecuteOutcome.locked);
-      expect(lockedReportEntry.ownerName, seeded.user3Name);
-    });
-
     test(
-      'Remove from Album detaches an Asset but leaves it in its Owner\'s library',
+      'a Locked Owner\'s Asset is never touched and is named in the report',
       () async {
         final fixture = await _Fixture.create();
         addTearDown(fixture.dispose);
 
-        final entries = [seeded.removeAlbumAssets[0]];
+        final locked = seeded.user3Assets[0];
+        final deletable = seeded.adminAssets[2];
+        final entries = [locked, deletable];
         await fixture.markDiscard(entries);
 
-        final result = await fixture.service.removeFromAlbum(
-          album: Album(
-            id: seeded.removeAlbum.id,
-            name: seeded.removeAlbum.name,
-            assetCount: entries.length,
-            viewingAccountId: seeded.adminId,
-            owners: seeded.owners,
-            createdAt: DateTime.now(),
-            updatedAt: DateTime.now(),
-          ),
-          sourceKey: 'album:${seeded.removeAlbum.id}',
-          discardEntries: entries,
-          ownerNames: {seeded.adminId: 'Admin'},
+        final result = await fixture.service.run(
+          source: _sourceFor(seeded, entries),
+          reviewSet: ReviewSet(entries),
+          // user3 is deliberately never registered as an Account - see
+          // _seedServer - so this app holds no key for them at all.
+          accountIdsWithKeys: {seeded.adminId, seeded.user2Id},
+          ownersForDisplay: seeded.owners,
+          dryRun: false,
         );
 
-        expect(result.removed, 1);
-        expect(result.failed, 0);
-        // Still exists - Remove from Album must never delete the file.
-        expect(await _assetExists(seeded, entries[0].assetId), isTrue);
-        final stillInAlbum = await seeded.adminClient.searchAlbumAssets(
-          apiKey: seeded.adminApiKey,
-          albumId: seeded.removeAlbum.id,
+        expect(result.locked, 1);
+        expect(await _assetExists(seeded, locked.assetId), isTrue);
+        expect(await _assetExists(seeded, deletable.assetId), isFalse);
+
+        final lockedReportEntry = result.report.entries.firstWhere(
+          (e) => e.assetId == locked.assetId,
         );
-        expect(
-          stillInAlbum.assets.any((a) => a.id == entries[0].assetId),
-          isFalse,
-        );
+        expect(lockedReportEntry.outcome, ExecuteOutcome.locked);
+        expect(lockedReportEntry.ownerName, seeded.user3Name);
       },
     );
+
+    test('Remove from Album detaches an Asset but leaves it in its Owner\'s library', () async {
+      final fixture = await _Fixture.create();
+      addTearDown(fixture.dispose);
+
+      final entries = [seeded.removeAlbumAssets[0]];
+      await fixture.markDiscard(entries);
+
+      final result = await fixture.service.removeFromAlbum(
+        album: Album(
+          id: seeded.removeAlbum.id,
+          name: seeded.removeAlbum.name,
+          assetCount: entries.length,
+          viewingAccountId: seeded.adminId,
+          owners: seeded.owners,
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        ),
+        sourceKey: 'album:${seeded.removeAlbum.id}',
+        discardEntries: entries,
+        ownerNames: {seeded.adminId: 'Admin'},
+      );
+
+      expect(result.removed, 1);
+      expect(result.failed, 0);
+      // Still exists - Remove from Album must never delete the file.
+      expect(await _assetExists(seeded, entries[0].assetId), isTrue);
+      final stillInAlbum = await seeded.adminClient.searchAlbumAssets(
+        apiKey: seeded.adminApiKey,
+        albumId: seeded.removeAlbum.id,
+      );
+      expect(
+        stillInAlbum.assets.any((a) => a.id == entries[0].assetId),
+        isFalse,
+      );
+    });
 
     test(
       'a batch rejected over one bogus id is retried Asset by Asset',
@@ -342,11 +343,21 @@ Future<_SeededServer> _seedServer() async {
   final adminId = await _userId(adminToken);
   final adminApiKey = await _createApiKey(adminToken, 'admin-test-key');
 
-  final user2Id = await _createUser(adminToken, _user2Email, _user2Password, 'Owner Two');
+  final user2Id = await _createUser(
+    adminToken,
+    _user2Email,
+    _user2Password,
+    'Owner Two',
+  );
   final user2Token = await _login(_user2Email, _user2Password);
   final user2ApiKey = await _createApiKey(user2Token, 'owner2-test-key');
 
-  final user3Id = await _createUser(adminToken, _user3Email, _user3Password, 'Locked Owner');
+  final user3Id = await _createUser(
+    adminToken,
+    _user3Email,
+    _user3Password,
+    'Locked Owner',
+  );
   final user3Token = await _login(_user3Email, _user3Password);
   // user3's key is used only to upload/share during setup - it is
   // deliberately never registered with this app's AccountsService, which is
@@ -372,13 +383,17 @@ Future<_SeededServer> _seedServer() async {
   }
 
   final adminAssets = [
-    for (var i = 0; i < 4; i++) await upload(adminApiKey, adminId, 'admin-$i.jpg'),
+    for (var i = 0; i < 4; i++)
+      await upload(adminApiKey, adminId, 'admin-$i.jpg'),
   ];
   final user2Assets = [
-    for (var i = 0; i < 2; i++) await upload(user2ApiKey, user2Id, 'owner2-$i.jpg'),
+    for (var i = 0; i < 2; i++)
+      await upload(user2ApiKey, user2Id, 'owner2-$i.jpg'),
   ];
   final user3Assets = [await upload(user3ApiKey, user3Id, 'locked-0.jpg')];
-  final removeAlbumAssets = [await upload(adminApiKey, adminId, 'remove-0.jpg')];
+  final removeAlbumAssets = [
+    await upload(adminApiKey, adminId, 'remove-0.jpg'),
+  ];
 
   final mainAlbumId = await _createAlbum(
     adminApiKey,
@@ -389,8 +404,16 @@ Future<_SeededServer> _seedServer() async {
   // user2 and user3 add their own Assets themselves - admin has no read
   // access to someone else's library without it being shared first, which
   // adding assetIds up front at creation time would have required too.
-  await _addToAlbum(user2ApiKey, mainAlbumId, user2Assets.map((e) => e.assetId).toList());
-  await _addToAlbum(user3ApiKey, mainAlbumId, user3Assets.map((e) => e.assetId).toList());
+  await _addToAlbum(
+    user2ApiKey,
+    mainAlbumId,
+    user2Assets.map((e) => e.assetId).toList(),
+  );
+  await _addToAlbum(
+    user3ApiKey,
+    mainAlbumId,
+    user3Assets.map((e) => e.assetId).toList(),
+  );
 
   final removeAlbumId = await _createAlbum(
     adminApiKey,
@@ -410,9 +433,17 @@ Future<_SeededServer> _seedServer() async {
     user3Assets: user3Assets,
     removeAlbumAssets: removeAlbumAssets,
     mainAlbum: _SeededAlbum(mainAlbumId, 'Execute integration test'),
-    removeAlbum: _SeededAlbum(removeAlbumId, 'Remove from Album integration test'),
+    removeAlbum: _SeededAlbum(
+      removeAlbumId,
+      'Remove from Album integration test',
+    ),
     owners: [
-      Owner(id: adminId, displayName: 'Admin', assetCount: adminAssets.length, hasAccount: true),
+      Owner(
+        id: adminId,
+        displayName: 'Admin',
+        assetCount: adminAssets.length,
+        hasAccount: true,
+      ),
       Owner(
         id: user2Id,
         displayName: 'Owner Two',
@@ -455,7 +486,10 @@ Future<String> _createApiKey(String accessToken, String name) async {
       'authorization': 'Bearer $accessToken',
       'content-type': 'application/json',
     },
-    body: jsonEncode({'name': name, 'permissions': ['all']}),
+    body: jsonEncode({
+      'name': name,
+      'permissions': ['all'],
+    }),
   );
   final body = jsonDecode(response.body) as Map<String, Object?>;
   return body['secret']! as String;
@@ -490,11 +524,12 @@ Future<String> _uploadJunkAsset(String apiKey, String filename) async {
   // A tiny, syntactically-junk JPEG is enough - nothing here ever decodes
   // or renders it.
   request.files.add(
-    http.MultipartFile.fromBytes(
-      'assetData',
-      const [0xFF, 0xD8, 0xFF, 0xD9],
-      filename: filename,
-    ),
+    http.MultipartFile.fromBytes('assetData', const [
+      0xFF,
+      0xD8,
+      0xFF,
+      0xD9,
+    ], filename: filename),
   );
   final streamed = await request.send();
   final body = await streamed.stream.bytesToString();
@@ -524,7 +559,11 @@ Future<String> _createAlbum(
   return body['id']! as String;
 }
 
-Future<void> _addToAlbum(String apiKey, String albumId, List<String> assetIds) async {
+Future<void> _addToAlbum(
+  String apiKey,
+  String albumId,
+  List<String> assetIds,
+) async {
   if (assetIds.isEmpty) return;
   await http.put(
     Uri.parse('$_testServerUrl/albums/$albumId/assets'),
@@ -555,8 +594,10 @@ class _Fixture {
     final accounts = AccountsService(
       database: db,
       keyStore: ApiKeyStore(),
-      clientFactory: (baseUrl) =>
-          ImmichClient(baseUrl: baseUrl, transport: HttpClientTransport(baseUrl: baseUrl)),
+      clientFactory: (baseUrl) => ImmichClient(
+        baseUrl: baseUrl,
+        transport: HttpClientTransport(baseUrl: baseUrl),
+      ),
     );
     await accounts.setServerUrl(_testServerUrl);
 
@@ -574,7 +615,9 @@ class _Fixture {
     await accounts.addAccount(user2ApiKey);
     // user3's key is never added here - see _seedServer's comment.
 
-    final tempDir = await Directory.systemTemp.createTemp('execute_integration_test');
+    final tempDir = await Directory.systemTemp.createTemp(
+      'execute_integration_test',
+    );
     final marks = MarksService(database: db);
 
     final service = ExecuteService(

@@ -283,9 +283,10 @@ void main() {
         await addMichal();
         transport.stubJson('/search/statistics', {'total': 42});
 
-        final query = TimelineQuery.year(2020, accountIds: const [
-          'user-michal',
-        ]);
+        final query = TimelineQuery.year(
+          2020,
+          accountIds: const ['user-michal'],
+        );
         final result = await service.previewTimelineQuery(query);
 
         expect(result, {'user-michal': 42});
@@ -340,35 +341,32 @@ void main() {
       );
     });
 
-    test(
-      "one Account's search failing never hides the other's total",
-      () async {
-        await addMichal();
-        await addPartner();
-        // Michal (included first) gets back a reply this app cannot read -
-        // `ImmichClient.searchStatistics` surfaces that as `UnexpectedResponse`.
-        // Partner's later call still succeeds.
-        transport.stubJsonSequence('/search/statistics', [
-          {'not total': 'at all'},
-          {'total': 20},
-        ]);
+    test("one Account's search failing never hides the other's total", () async {
+      await addMichal();
+      await addPartner();
+      // Michal (included first) gets back a reply this app cannot read -
+      // `ImmichClient.searchStatistics` surfaces that as `UnexpectedResponse`.
+      // Partner's later call still succeeds.
+      transport.stubJsonSequence('/search/statistics', [
+        {'not total': 'at all'},
+        {'total': 20},
+      ]);
 
-        final result = await service.previewTimelineQuery(
-          TimelineQuery.year(
-            2020,
-            accountIds: const ['user-michal', 'user-partner'],
-          ),
-        );
+      final result = await service.previewTimelineQuery(
+        TimelineQuery.year(
+          2020,
+          accountIds: const ['user-michal', 'user-partner'],
+        ),
+      );
 
-        expect(
-          result,
-          {'user-partner': 20},
-          reason:
-              "Michal's broken reply is skipped, not rejecting the whole "
-              "Future - Partner's total still comes through",
-        );
-      },
-    );
+      expect(
+        result,
+        {'user-partner': 20},
+        reason:
+            "Michal's broken reply is skipped, not rejecting the whole "
+            "Future - Partner's total still comes through",
+      );
+    });
   });
 
   test(

@@ -10,12 +10,13 @@ void main() {
   const tileExtent = 100.0;
   const itemCount = 23;
 
-  Set<int> rect(double left, double top, double right, double bottom) => indicesInRect(
-    Rect.fromLTRB(left, top, right, bottom),
-    columnCount: columnCount,
-    tileExtent: tileExtent,
-    itemCount: itemCount,
-  );
+  Set<int> rect(double left, double top, double right, double bottom) =>
+      indicesInRect(
+        Rect.fromLTRB(left, top, right, bottom),
+        columnCount: columnCount,
+        tileExtent: tileExtent,
+        itemCount: itemCount,
+      );
 
   test('a rect fully inside one tile selects just that tile', () {
     expect(rect(120, 120, 180, 180), {6}); // row 1, col 1
@@ -30,7 +31,11 @@ void main() {
   });
 
   test('a rect past the Review Set\'s end clamps to the last real index', () {
-    expect(rect(0, 400, 500, 500), {20, 21, 22}, reason: 'row 4 has no columns 3 or 4');
+    expect(rect(0, 400, 500, 500), {
+      20,
+      21,
+      22,
+    }, reason: 'row 4 has no columns 3 or 4');
   });
 
   test('a zero-width rect selects nothing', () {
@@ -41,17 +46,20 @@ void main() {
     expect(rect(0, 100, 200, 100), isEmpty);
   });
 
-  test('an unnormalised rect (dragged up-left) behaves like its normalised form', () {
-    // Rect.fromLTRB with left > right / top > bottom, as a raw drag gesture
-    // might hand in before any normalisation.
-    final inverted = indicesInRect(
-      const Rect.fromLTRB(180, 180, 120, 120),
-      columnCount: columnCount,
-      tileExtent: tileExtent,
-      itemCount: itemCount,
-    );
-    expect(inverted, {6});
-  });
+  test(
+    'an unnormalised rect (dragged up-left) behaves like its normalised form',
+    () {
+      // Rect.fromLTRB with left > right / top > bottom, as a raw drag gesture
+      // might hand in before any normalisation.
+      final inverted = indicesInRect(
+        const Rect.fromLTRB(180, 180, 120, 120),
+        columnCount: columnCount,
+        tileExtent: tileExtent,
+        itemCount: itemCount,
+      );
+      expect(inverted, {6});
+    },
+  );
 
   test('an empty Review Set selects nothing', () {
     expect(

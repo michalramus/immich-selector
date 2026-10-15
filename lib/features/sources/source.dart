@@ -12,7 +12,9 @@ sealed class Source {
 
   /// Dispatches on the `type` discriminator [toJson] wrote.
   factory Source.fromJson(Map<String, Object?> json) => switch (json['type']) {
-    'album' => AlbumSource(Album.fromJson(json['album']! as Map<String, Object?>)),
+    'album' => AlbumSource(
+      Album.fromJson(json['album']! as Map<String, Object?>),
+    ),
     'query' => TimelineQuerySource(
       TimelineQuery.fromJson(json['query']! as Map<String, Object?>),
     ),
@@ -50,7 +52,8 @@ final class AlbumSource extends Source {
   Map<String, Object?> toJson() => {'type': 'album', 'album': album.toJson()};
 
   @override
-  bool operator ==(Object other) => other is AlbumSource && other.album == album;
+  bool operator ==(Object other) =>
+      other is AlbumSource && other.album == album;
 
   @override
   int get hashCode => album.hashCode;

@@ -72,7 +72,9 @@ void main() {
         immichClientFactoryProvider.overrideWithValue(
           (baseUrl) => ImmichClient(baseUrl: baseUrl, transport: transport),
         ),
-        diskImageCacheProvider.overrideWith((ref) async => InMemoryImageCache()),
+        diskImageCacheProvider.overrideWith(
+          (ref) async => InMemoryImageCache(),
+        ),
         executeReportsDirectoryProvider.overrideWith((ref) async => reportsDir),
         // Same shape as the real executeServiceProvider, but with
         // _InMemoryReportWriter swapped in for the real, disk-touching
@@ -105,13 +107,14 @@ void main() {
     await container.read(accountsServiceProvider).addAccount('secret');
   });
 
-  Map<String, Object?> assetJson(int index, {String ownerId = 'user-michal'}) => {
-    'id': 'asset-$index',
-    'ownerId': ownerId,
-    'originalFileName': 'asset-$index.jpg',
-    'fileCreatedAt': DateTime(2024, 1, index + 1).toIso8601String(),
-    'type': 'IMAGE',
-  };
+  Map<String, Object?> assetJson(int index, {String ownerId = 'user-michal'}) =>
+      {
+        'id': 'asset-$index',
+        'ownerId': ownerId,
+        'originalFileName': 'asset-$index.jpg',
+        'fileCreatedAt': DateTime(2024, 1, index + 1).toIso8601String(),
+        'type': 'IMAGE',
+      };
 
   /// A non-shared Album of [count] Assets, chronological by index, with
   /// [extra] Assets appended for a locked Owner (no configured key).
@@ -128,7 +131,12 @@ void main() {
       ),
     ];
     transport.stubJson('/search/metadata', {
-      'assets': {'items': items, 'count': items.length, 'total': items.length, 'nextCursor': null},
+      'assets': {
+        'items': items,
+        'count': items.length,
+        'total': items.length,
+        'nextCursor': null,
+      },
       'albums': {'items': <Object?>[], 'count': 0, 'total': 0},
     });
     return AlbumSource(
@@ -213,7 +221,10 @@ void main() {
 
       await pumpExecuteScreen(tester, source);
 
-      expect(find.byKey(const Key('execute-locked-owner-user-nobody')), findsOne);
+      expect(
+        find.byKey(const Key('execute-locked-owner-user-nobody')),
+        findsOne,
+      );
     },
   );
 
@@ -229,63 +240,75 @@ void main() {
 
       expect(find.byKey(const Key('execute-unreviewed-banner')), findsOne);
       expect(
-        tester.widget<FilledButton>(find.byKey(const Key('execute-run-button'))).onPressed,
+        tester
+            .widget<FilledButton>(find.byKey(const Key('execute-run-button')))
+            .onPressed,
         isNull,
         reason: 'Execute must be disabled while anything is Unreviewed',
       );
 
-      await tester.tap(find.byKey(const Key('execute-treat-unreviewed-as-discard-button')));
+      await tester.tap(
+        find.byKey(const Key('execute-treat-unreviewed-as-discard-button')),
+      );
       await tester.pumpAndSettle();
 
       expect(
-        tester.widget<FilledButton>(find.byKey(const Key('execute-run-button'))).onPressed,
+        tester
+            .widget<FilledButton>(find.byKey(const Key('execute-run-button')))
+            .onPressed,
         isNotNull,
         reason: 'the explicit opt-in unblocks Execute',
       );
     },
   );
 
-  testWidgets(
-    "the confirm dialog's counts include Assets promoted by Treat as "
-    'Discard, not just the pre-toggle Discard count',
-    (tester) async {
-      final source = stubAlbum(3);
-      pin(source);
-      await markDiscard(['asset-0']); // 1 real Discard; asset-1/2 Unreviewed.
+  testWidgets("the confirm dialog's counts include Assets promoted by Treat as "
+      'Discard, not just the pre-toggle Discard count', (tester) async {
+    final source = stubAlbum(3);
+    pin(source);
+    await markDiscard(['asset-0']); // 1 real Discard; asset-1/2 Unreviewed.
 
-      await pumpExecuteScreen(tester, source);
-      await tester.tap(find.byKey(const Key('execute-treat-unreviewed-as-discard-button')));
-      await tester.pumpAndSettle();
+    await pumpExecuteScreen(tester, source);
+    await tester.tap(
+      find.byKey(const Key('execute-treat-unreviewed-as-discard-button')),
+    );
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('execute-run-button')));
-      await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('execute-run-button')));
+    await tester.pumpAndSettle();
 
-      expect(
-        find.text(
-          'This moves 3 Asset(s) to Trash across 1 Owner(s), each using '
-          "that Owner's own Account. This cannot be undone from within "
-          'this app.',
-        ),
-        findsOne,
-        reason: 'the 2 promoted Unreviewed Assets must be counted alongside '
-            'the 1 pre-existing Discard, not understated as just 1',
-      );
-    },
-  );
+    expect(
+      find.text(
+        'This moves 3 Asset(s) to Trash across 1 Owner(s), each using '
+        "that Owner's own Account. This cannot be undone from within "
+        'this app.',
+      ),
+      findsOne,
+      reason:
+          'the 2 promoted Unreviewed Assets must be counted alongside '
+          'the 1 pre-existing Discard, not understated as just 1',
+    );
+  });
 
-  testWidgets('"Review them" pops back to whatever is underneath', (tester) async {
+  testWidgets('"Review them" pops back to whatever is underneath', (
+    tester,
+  ) async {
     final source = stubAlbum(3);
     pin(source);
 
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const MaterialApp(home: Scaffold(body: Text('under-the-execute-screen'))),
+        child: const MaterialApp(
+          home: Scaffold(body: Text('under-the-execute-screen')),
+        ),
       ),
     );
     await tester.pumpAndSettle();
     final navigator = tester.state<NavigatorState>(find.byType(Navigator));
-    navigator.push(MaterialPageRoute<void>(builder: (_) => ExecuteScreen(source: source)));
+    navigator.push(
+      MaterialPageRoute<void>(builder: (_) => ExecuteScreen(source: source)),
+    );
     await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 260));
 
@@ -329,7 +352,8 @@ void main() {
       expect(
         find.byKey(const Key('execute-remove-from-album-confirm-dialog')),
         findsNothing,
-        reason: 'the delete confirmation must be a distinct dialog from '
+        reason:
+            'the delete confirmation must be a distinct dialog from '
             'Remove from Album\'s',
       );
 
@@ -338,7 +362,9 @@ void main() {
 
       expect(find.byKey(const Key('execute-result-summary')), findsOne);
       expect(
-        tester.widget<FilledButton>(find.byKey(const Key('execute-run-button'))).onPressed,
+        tester
+            .widget<FilledButton>(find.byKey(const Key('execute-run-button')))
+            .onPressed,
         isNull,
         reason: 'a Session that has been executed cannot be executed again',
       );
@@ -356,9 +382,14 @@ void main() {
       ]);
 
       await pumpExecuteScreen(tester, albumSource);
-      expect(find.byKey(const Key('execute-remove-from-album-button')), findsOne);
+      expect(
+        find.byKey(const Key('execute-remove-from-album-button')),
+        findsOne,
+      );
 
-      await tester.tap(find.byKey(const Key('execute-remove-from-album-button')));
+      await tester.tap(
+        find.byKey(const Key('execute-remove-from-album-button')),
+      );
       await tester.pumpAndSettle();
 
       expect(
@@ -367,10 +398,15 @@ void main() {
       );
       expect(find.byKey(const Key('execute-confirm-dialog')), findsNothing);
 
-      await tester.tap(find.byKey(const Key('execute-remove-from-album-confirm-button')));
+      await tester.tap(
+        find.byKey(const Key('execute-remove-from-album-confirm-button')),
+      );
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('execute-remove-from-album-result-summary')), findsOne);
+      expect(
+        find.byKey(const Key('execute-remove-from-album-result-summary')),
+        findsOne,
+      );
     },
   );
 
@@ -393,7 +429,10 @@ void main() {
 
     await pumpExecuteScreen(tester, source);
 
-    expect(find.byKey(const Key('execute-remove-from-album-button')), findsNothing);
+    expect(
+      find.byKey(const Key('execute-remove-from-album-button')),
+      findsNothing,
+    );
   });
 
   testWidgets(
@@ -421,11 +460,17 @@ void main() {
         reason: 'the guard must trip before anything is sent to Immich',
       );
       expect(
-        tester.widget<FilledButton>(find.byKey(const Key('execute-run-button'))).onPressed,
+        tester
+            .widget<FilledButton>(find.byKey(const Key('execute-run-button')))
+            .onPressed,
         isNull,
       );
       expect(
-        tester.widget<FilledButton>(find.byKey(const Key('execute-dry-run-button'))).onPressed,
+        tester
+            .widget<FilledButton>(
+              find.byKey(const Key('execute-dry-run-button')),
+            )
+            .onPressed,
         isNotNull,
         reason: 'Dry Run stays available even once already executed',
       );

@@ -103,8 +103,7 @@ class ImmichAssetFilter {
         : {'eq': 'timeline'},
     if (unratedOnly) 'rating': {'eq': null},
     if (hasPeople != null) 'hasPeople': {'eq': hasPeople},
-    if (minFileSizeBytes != null)
-      'fileSizeInBytes': {'gte': minFileSizeBytes},
+    if (minFileSizeBytes != null) 'fileSizeInBytes': {'gte': minFileSizeBytes},
     if (favorite != null) 'isFavorite': {'eq': favorite},
   };
 }

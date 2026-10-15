@@ -94,12 +94,15 @@ void main() {
     expect(await db.defaultMuted(), isFalse);
   });
 
-  test('setting the default-mute preference does not clear the cache budget', () async {
-    await db.setCacheBudgetBytes(1024);
-    await db.setDefaultMuted(false);
+  test(
+    'setting the default-mute preference does not clear the cache budget',
+    () async {
+      await db.setCacheBudgetBytes(1024);
+      await db.setDefaultMuted(false);
 
-    expect(await db.cacheBudgetBytes(), 1024);
-  });
+      expect(await db.cacheBudgetBytes(), 1024);
+    },
+  );
 
   test('opens at the current schema version', () {
     expect(db.schemaVersion, 6);
@@ -118,12 +121,15 @@ void main() {
       expect(await db.executedAtFor('album:1'), at);
     });
 
-    test('marking the same sourceKey again updates rather than duplicates', () async {
-      await db.markExecuted('album:1', DateTime(2026, 1, 1));
-      await db.markExecuted('album:1', DateTime(2026, 1, 2));
+    test(
+      'marking the same sourceKey again updates rather than duplicates',
+      () async {
+        await db.markExecuted('album:1', DateTime(2026, 1, 1));
+        await db.markExecuted('album:1', DateTime(2026, 1, 2));
 
-      expect(await db.executedAtFor('album:1'), DateTime(2026, 1, 2));
-    });
+        expect(await db.executedAtFor('album:1'), DateTime(2026, 1, 2));
+      },
+    );
 
     test('different sourceKeys are tracked independently', () async {
       await db.markExecuted('album:1', DateTime(2026, 1, 1));
@@ -171,15 +177,18 @@ void main() {
       expect(row.reviewed, isTrue);
     });
 
-    test('restoreMark sets both fields exactly, including back to Unreviewed', () async {
-      await db.setKept('asset-1', true);
+    test(
+      'restoreMark sets both fields exactly, including back to Unreviewed',
+      () async {
+        await db.setKept('asset-1', true);
 
-      await db.restoreMark('asset-1', kept: false, reviewed: false);
+        await db.restoreMark('asset-1', kept: false, reviewed: false);
 
-      final row = (await db.watchMarks().first).single;
-      expect(row.kept, isFalse);
-      expect(row.reviewed, isFalse);
-    });
+        final row = (await db.watchMarks().first).single;
+        expect(row.kept, isFalse);
+        expect(row.reviewed, isFalse);
+      },
+    );
 
     test('restoreMarksBulk writes every row exactly', () async {
       await db.setKept('asset-1', true);
@@ -215,19 +224,22 @@ void main() {
   });
 
   group('review sessions', () {
-    test('a brand new session reports isNew and every current Asset as added', () async {
-      final result = await db.syncSession(
-        sourceKey: 'album:1',
-        sourceJson: '{"type":"album"}',
-        currentAssetIds: {'a', 'b'},
-        now: DateTime(2026, 1, 1),
-      );
+    test(
+      'a brand new session reports isNew and every current Asset as added',
+      () async {
+        final result = await db.syncSession(
+          sourceKey: 'album:1',
+          sourceJson: '{"type":"album"}',
+          currentAssetIds: {'a', 'b'},
+          now: DateTime(2026, 1, 1),
+        );
 
-      expect(result.isNew, isTrue);
-      expect(result.added, 2);
-      expect(result.removed, 0);
-      expect(await db.sessionAssetIds('album:1'), {'a', 'b'});
-    });
+        expect(result.isNew, isTrue);
+        expect(result.added, 2);
+        expect(result.removed, 0);
+        expect(await db.sessionAssetIds('album:1'), {'a', 'b'});
+      },
+    );
 
     test('resyncing diffs against what the Session last saw', () async {
       await db.syncSession(
@@ -324,28 +336,31 @@ void main() {
       expect(await db.watchMarks().first, isEmpty);
     });
 
-    test('abandonSession preserves marks still referenced by another open session', () async {
-      await db.syncSession(
-        sourceKey: 'album:1',
-        sourceJson: '{}',
-        currentAssetIds: {'shared'},
-        now: DateTime(2026, 1, 1),
-      );
-      await db.syncSession(
-        sourceKey: 'album:2',
-        sourceJson: '{}',
-        currentAssetIds: {'shared'},
-        now: DateTime(2026, 1, 1),
-      );
-      await db.setKept('shared', true);
+    test(
+      'abandonSession preserves marks still referenced by another open session',
+      () async {
+        await db.syncSession(
+          sourceKey: 'album:1',
+          sourceJson: '{}',
+          currentAssetIds: {'shared'},
+          now: DateTime(2026, 1, 1),
+        );
+        await db.syncSession(
+          sourceKey: 'album:2',
+          sourceJson: '{}',
+          currentAssetIds: {'shared'},
+          now: DateTime(2026, 1, 1),
+        );
+        await db.setKept('shared', true);
 
-      await db.abandonSession('album:1');
+        await db.abandonSession('album:1');
 
-      expect(await db.sessionRow('album:1'), isNull);
-      final row = (await db.watchMarks().first).single;
-      expect(row.assetId, 'shared');
-      expect(row.kept, isTrue);
-    });
+        expect(await db.sessionRow('album:1'), isNull);
+        final row = (await db.watchMarks().first).single;
+        expect(row.assetId, 'shared');
+        expect(row.kept, isTrue);
+      },
+    );
 
     test('marksFor returns only the requested rows', () async {
       await db.setKept('a', true);

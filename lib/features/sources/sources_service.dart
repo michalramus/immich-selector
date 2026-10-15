@@ -9,8 +9,10 @@ import 'timeline_query.dart';
 /// Builds on [AccountsService] for the server URL and each Account's key,
 /// rather than re-deriving either.
 class SourcesService {
-  SourcesService({required AccountsService accountsService, required this.clientFactory})
-    : _accounts = accountsService;
+  SourcesService({
+    required AccountsService accountsService,
+    required this.clientFactory,
+  }) : _accounts = accountsService;
 
   final AccountsService _accounts;
 
@@ -69,7 +71,8 @@ class SourcesService {
       }
 
       String displayName(String ownerId) {
-        if (accountById[ownerId] case final account?) return account.displayName;
+        if (accountById[ownerId] case final account?)
+          return account.displayName;
         for (final member in summary.members) {
           if (member.id == ownerId) return member.name;
         }

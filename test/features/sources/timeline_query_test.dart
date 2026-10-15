@@ -34,7 +34,6 @@ void main() {
     });
   });
 
-
   group('TimelineQuery.year', () {
     test('bounds the whole year, exclusive upper bound', () {
       final query = TimelineQuery.year(2020, accountIds: const ['user-michal']);
@@ -97,7 +96,10 @@ void main() {
     });
 
     test('converts fractional gigabytes to bytes, rounded', () {
-      expect(parseFileSizeBytes('1.5', SizeUnit.gb), (1.5 * 1024 * 1024 * 1024).round());
+      expect(
+        parseFileSizeBytes('1.5', SizeUnit.gb),
+        (1.5 * 1024 * 1024 * 1024).round(),
+      );
     });
 
     test('empty input has no minimum', () {
@@ -145,7 +147,10 @@ void main() {
     test('an all-time, no-extra-filters query maps to the open filter', () {
       final query = TimelineQuery(accountIds: const ['user-michal']);
 
-      expect(query.toFilter().toFilterJson(), const ImmichAssetFilter().toFilterJson());
+      expect(
+        query.toFilter().toFilterJson(),
+        const ImmichAssetFilter().toFilterJson(),
+      );
     });
 
     test('sortDescending never appears in the Immich filter', () {

@@ -292,8 +292,11 @@ class ReviewSession extends _$ReviewSession {
         final filter = query.toFilter();
         final (collected, counts) = await _fetchAll(
           accounts: includedAccounts,
-          fetchPage: (apiKey, cursor) =>
-              _client.searchAssets(apiKey: apiKey, filter: filter, cursor: cursor),
+          fetchPage: (apiKey, cursor) => _client.searchAssets(
+            apiKey: apiKey,
+            filter: filter,
+            cursor: cursor,
+          ),
         );
 
         assets = collected;
@@ -310,8 +313,10 @@ class ReviewSession extends _$ReviewSession {
         // own — Immich search never returns anyone else's — so the owner id
         // already names the right key to fetch it with.
         viewingAccountIdFor = (asset) => asset.ownerId;
-        fetchStackFor = (asset) =>
-            _client.stack(apiKey: apiKeyFor(asset.ownerId), stackId: asset.stackId!);
+        fetchStackFor = (asset) => _client.stack(
+          apiKey: apiKeyFor(asset.ownerId),
+          stackId: asset.stackId!,
+        );
         descending = query.sortDescending;
     }
 
@@ -336,7 +341,9 @@ class ReviewSession extends _$ReviewSession {
     };
     SessionDiff? diff;
     try {
-      diff = await ref.read(sessionsServiceProvider).sync(source, currentAssetIds);
+      diff = await ref
+          .read(sessionsServiceProvider)
+          .sync(source, currentAssetIds);
     } catch (_) {
       // Best-effort, like the prefetch below: this bookkeeping write failing
       // (a locked local DB, disk full) must not turn an Asset fetch that

@@ -41,9 +41,7 @@ void main() {
       () async {
         await db.setDefaultMuted(false);
 
-        final resolved = await container.read(
-          videoMutedSettingProvider.future,
-        );
+        final resolved = await container.read(videoMutedSettingProvider.future);
 
         expect(resolved, isFalse);
         expect(container.read(videoMutedSettingProvider).value, isFalse);

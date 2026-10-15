@@ -145,38 +145,42 @@ void main() {
   });
 
   group('withUnreviewedTreatedAsDiscard', () {
-    test('folds Unreviewed entries into Discard, respecting each Owner\'s key', () {
-      final reviewSet = ReviewSet([
-        _entry('a1', ownerId: 'owner-with-key'),
-        _entry('a2', ownerId: 'owner-without-key'),
-      ]);
-      final marks = <String, MarkState>{}; // both left Unreviewed
+    test(
+      'folds Unreviewed entries into Discard, respecting each Owner\'s key',
+      () {
+        final reviewSet = ReviewSet([
+          _entry('a1', ownerId: 'owner-with-key'),
+          _entry('a2', ownerId: 'owner-without-key'),
+        ]);
+        final marks = <String, MarkState>{}; // both left Unreviewed
 
-      final plan = buildExecutePlan(
-        reviewSet: reviewSet,
-        marks: marks,
-        accountIdsWithKeys: {'owner-with-key'},
-        ownersForDisplay: const [],
-      );
-      expect(plan.unreviewed, 2);
-      expect(plan.discarded, 0);
+        final plan = buildExecutePlan(
+          reviewSet: reviewSet,
+          marks: marks,
+          accountIdsWithKeys: {'owner-with-key'},
+          ownersForDisplay: const [],
+        );
+        expect(plan.unreviewed, 2);
+        expect(plan.discarded, 0);
 
-      final effective = withUnreviewedTreatedAsDiscard(plan);
+        final effective = withUnreviewedTreatedAsDiscard(plan);
 
-      expect(effective.unreviewed, 0);
-      expect(effective.unreviewedEntries, isEmpty);
-      expect(effective.discarded, 2);
-      expect(effective.locked, 1);
-      expect(effective.deletableByOwner['owner-with-key']!.map((e) => e.assetId), [
-        'a1',
-      ]);
-      expect(effective.lockedEntries.map((e) => e.assetId), ['a2']);
+        expect(effective.unreviewed, 0);
+        expect(effective.unreviewedEntries, isEmpty);
+        expect(effective.discarded, 2);
+        expect(effective.locked, 1);
+        expect(
+          effective.deletableByOwner['owner-with-key']!.map((e) => e.assetId),
+          ['a1'],
+        );
+        expect(effective.lockedEntries.map((e) => e.assetId), ['a2']);
 
-      final byId = {for (final o in effective.owners) o.ownerId: o};
-      expect(byId['owner-with-key']!.discarded, 1);
-      expect(byId['owner-with-key']!.unreviewed, 0);
-      expect(byId['owner-without-key']!.discarded, 1);
-    });
+        final byId = {for (final o in effective.owners) o.ownerId: o};
+        expect(byId['owner-with-key']!.discarded, 1);
+        expect(byId['owner-with-key']!.unreviewed, 0);
+        expect(byId['owner-without-key']!.discarded, 1);
+      },
+    );
 
     test('is a no-op when nothing is Unreviewed', () {
       final reviewSet = ReviewSet([_entry('a1', ownerId: 'owner-1')]);

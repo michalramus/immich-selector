@@ -35,8 +35,7 @@ class QueryBuilderScreen extends ConsumerStatefulWidget {
   const QueryBuilderScreen({super.key});
 
   @override
-  ConsumerState<QueryBuilderScreen> createState() =>
-      _QueryBuilderScreenState();
+  ConsumerState<QueryBuilderScreen> createState() => _QueryBuilderScreenState();
 }
 
 class _QueryBuilderScreenState extends ConsumerState<QueryBuilderScreen> {
@@ -282,8 +281,7 @@ class _QueryBuilderScreenState extends ConsumerState<QueryBuilderScreen> {
                   ButtonSegment(value: SizeUnit.gb, label: Text('GB')),
                 ],
                 selected: {_sizeUnit},
-                onSelectionChanged: (s) =>
-                    setState(() => _sizeUnit = s.first),
+                onSelectionChanged: (s) => setState(() => _sizeUnit = s.first),
               ),
             ],
           ),

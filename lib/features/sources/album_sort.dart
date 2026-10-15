@@ -5,7 +5,8 @@ enum SortOrder {
   asc,
   desc;
 
-  SortOrder get flipped => this == SortOrder.asc ? SortOrder.desc : SortOrder.asc;
+  SortOrder get flipped =>
+      this == SortOrder.asc ? SortOrder.desc : SortOrder.asc;
 }
 
 /// The order to switch to when [selected] is chosen while [current] is
@@ -78,7 +79,11 @@ enum AlbumGroupBy {
 
 /// One named bucket of Albums — a year, an Owner, or (ungrouped) everything.
 class AlbumGroup {
-  const AlbumGroup({required this.id, required this.name, required this.albums});
+  const AlbumGroup({
+    required this.id,
+    required this.name,
+    required this.albums,
+  });
 
   final String id;
   final String name;
@@ -89,7 +94,11 @@ class AlbumGroup {
 /// regardless of sort order — matches Immich's `unknown_year` bucket.
 const unknownYearLabel = 'Unknown Year';
 
-List<Album> sortAlbums(List<Album> albums, {required AlbumSortBy sortBy, required SortOrder order}) {
+List<Album> sortAlbums(
+  List<Album> albums, {
+  required AlbumSortBy sortBy,
+  required SortOrder order,
+}) {
   final sorted = albums.toList();
   final sign = order == SortOrder.desc ? -1 : 1;
   switch (sortBy) {
@@ -111,14 +120,16 @@ List<Album> sortAlbums(List<Album> albums, {required AlbumSortBy sortBy, require
 
 /// An Album with no dated Assets sorts last regardless of [sign], same as
 /// Immich's `sortUnknownYearAlbums`.
-int Function(Album, Album) _byPhotoDate(DateTime? Function(Album) date, int sign) =>
-    (a, b) {
-      final dateA = date(a);
-      final dateB = date(b);
-      if (dateA == null) return dateB == null ? 0 : 1;
-      if (dateB == null) return -1;
-      return dateA.compareTo(dateB) * sign;
-    };
+int Function(Album, Album) _byPhotoDate(
+  DateTime? Function(Album) date,
+  int sign,
+) => (a, b) {
+  final dateA = date(a);
+  final dateB = date(b);
+  if (dateA == null) return dateB == null ? 0 : 1;
+  if (dateB == null) return -1;
+  return dateA.compareTo(dateB) * sign;
+};
 
 List<AlbumGroup> groupAlbums(
   List<Album> albums, {
@@ -158,7 +169,9 @@ List<AlbumGroup> _groupByYear(
       return (int.parse(a) - int.parse(b)) * sign;
     });
 
-  return years.map((year) => AlbumGroup(id: year, name: year, albums: byYear[year]!)).toList();
+  return years
+      .map((year) => AlbumGroup(id: year, name: year, albums: byYear[year]!))
+      .toList();
 }
 
 /// Immich pins the signed-in user's own group first/last and labels it "My

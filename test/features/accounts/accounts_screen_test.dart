@@ -203,10 +203,7 @@ void main() {
   });
 
   screenTest('shows the default cache size when none is set', (tester) async {
-    expect(
-      find.widgetWithText(TextField, 'Cache size (GB)'),
-      findsOne,
-    );
+    expect(find.widgetWithText(TextField, 'Cache size (GB)'), findsOne);
     final field = tester.widget<TextField>(
       find.widgetWithText(TextField, 'Cache size (GB)'),
     );

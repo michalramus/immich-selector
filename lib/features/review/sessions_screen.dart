@@ -20,22 +20,23 @@ class SessionsScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('Sessions')),
       body: switch (sessions) {
         AsyncError(:final error) => Center(child: Text('$error')),
-        AsyncData(:final value) => value.isEmpty
-            ? const Center(
-                child: Text(
-                  'No open Review Sessions. Start one from Albums or '
-                  'Timeline Query.',
-                  key: Key('no-open-sessions'),
+        AsyncData(:final value) =>
+          value.isEmpty
+              ? const Center(
+                  child: Text(
+                    'No open Review Sessions. Start one from Albums or '
+                    'Timeline Query.',
+                    key: Key('no-open-sessions'),
+                  ),
+                )
+              : RefreshIndicator(
+                  onRefresh: () => ref.refresh(openSessionsProvider.future),
+                  child: ListView.builder(
+                    itemCount: value.length,
+                    itemBuilder: (context, index) =>
+                        _SessionCard(summary: value[index]),
+                  ),
                 ),
-              )
-            : RefreshIndicator(
-                onRefresh: () => ref.refresh(openSessionsProvider.future),
-                child: ListView.builder(
-                  itemCount: value.length,
-                  itemBuilder: (context, index) =>
-                      _SessionCard(summary: value[index]),
-                ),
-              ),
         _ => const Center(child: CircularProgressIndicator()),
       },
     );

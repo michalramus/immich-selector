@@ -16,7 +16,9 @@ Future<(ImmichClient client, String apiKey)> resolveViewingClient(
   final serverUrl = await accounts.serverUrl();
   final apiKey = await accounts.apiKeyFor(viewingAccountId);
   if (serverUrl == null || apiKey == null) {
-    throw StateError('No usable Account to fetch Asset $assetId\'s media with.');
+    throw StateError(
+      'No usable Account to fetch Asset $assetId\'s media with.',
+    );
   }
 
   final client = ref.watch(immichClientFactoryProvider)(Uri.parse(serverUrl));

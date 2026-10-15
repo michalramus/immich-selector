@@ -63,8 +63,7 @@ class MediaKitVideoPlayback extends VideoPlayback {
   Future<void> playOrPause() => _player.playOrPause();
 
   @override
-  Future<void> toggleMute() =>
-      _player.setVolume(muted ? _unmutedVolume : 0);
+  Future<void> toggleMute() => _player.setVolume(muted ? _unmutedVolume : 0);
 
   @override
   Future<void> performSeek(Duration position) => _player.seek(position);

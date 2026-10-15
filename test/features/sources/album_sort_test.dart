@@ -34,17 +34,31 @@ Album _album({
 void main() {
   group('sortAlbums', () {
     test('by title, ascending', () {
-      final albums = [_album(id: '1', name: 'Zebra'), _album(id: '2', name: 'Alpha')];
+      final albums = [
+        _album(id: '1', name: 'Zebra'),
+        _album(id: '2', name: 'Alpha'),
+      ];
 
-      final sorted = sortAlbums(albums, sortBy: AlbumSortBy.title, order: SortOrder.asc);
+      final sorted = sortAlbums(
+        albums,
+        sortBy: AlbumSortBy.title,
+        order: SortOrder.asc,
+      );
 
       expect(sorted.map((a) => a.name), ['Alpha', 'Zebra']);
     });
 
     test('by title, descending', () {
-      final albums = [_album(id: '1', name: 'Alpha'), _album(id: '2', name: 'Zebra')];
+      final albums = [
+        _album(id: '1', name: 'Alpha'),
+        _album(id: '2', name: 'Zebra'),
+      ];
 
-      final sorted = sortAlbums(albums, sortBy: AlbumSortBy.title, order: SortOrder.desc);
+      final sorted = sortAlbums(
+        albums,
+        sortBy: AlbumSortBy.title,
+        order: SortOrder.desc,
+      );
 
       expect(sorted.map((a) => a.name), ['Zebra', 'Alpha']);
     });
@@ -55,7 +69,11 @@ void main() {
         _album(id: '2', assetCount: 20),
       ];
 
-      final sorted = sortAlbums(albums, sortBy: AlbumSortBy.itemCount, order: SortOrder.desc);
+      final sorted = sortAlbums(
+        albums,
+        sortBy: AlbumSortBy.itemCount,
+        order: SortOrder.desc,
+      );
 
       expect(sorted.map((a) => a.id), ['2', '1']);
     });
@@ -66,7 +84,11 @@ void main() {
         _album(id: 'new', updatedAt: DateTime(2024)),
       ];
 
-      final sorted = sortAlbums(albums, sortBy: AlbumSortBy.dateModified, order: SortOrder.desc);
+      final sorted = sortAlbums(
+        albums,
+        sortBy: AlbumSortBy.dateModified,
+        order: SortOrder.desc,
+      );
 
       expect(sorted.map((a) => a.id), ['new', 'old']);
     });
@@ -77,7 +99,11 @@ void main() {
         _album(id: 'new', createdAt: DateTime(2024)),
       ];
 
-      final sorted = sortAlbums(albums, sortBy: AlbumSortBy.dateCreated, order: SortOrder.asc);
+      final sorted = sortAlbums(
+        albums,
+        sortBy: AlbumSortBy.dateCreated,
+        order: SortOrder.asc,
+      );
 
       expect(sorted.map((a) => a.id), ['old', 'new']);
     });
@@ -88,7 +114,11 @@ void main() {
         _album(id: 'undated'),
       ];
 
-      final sorted = sortAlbums(albums, sortBy: AlbumSortBy.mostRecentPhoto, order: SortOrder.asc);
+      final sorted = sortAlbums(
+        albums,
+        sortBy: AlbumSortBy.mostRecentPhoto,
+        order: SortOrder.asc,
+      );
 
       expect(sorted.map((a) => a.id), ['dated', 'undated']);
     });
@@ -99,7 +129,11 @@ void main() {
         _album(id: 'earlier', startDate: DateTime(2010)),
       ];
 
-      final sorted = sortAlbums(albums, sortBy: AlbumSortBy.oldestPhoto, order: SortOrder.asc);
+      final sorted = sortAlbums(
+        albums,
+        sortBy: AlbumSortBy.oldestPhoto,
+        order: SortOrder.asc,
+      );
 
       expect(sorted.map((a) => a.id), ['earlier', 'later']);
     });
@@ -143,9 +177,15 @@ void main() {
     test('Year is disabled for date-created/modified sorts, nothing else', () {
       expect(AlbumGroupBy.year.isDisabledFor(AlbumSortBy.dateCreated), isTrue);
       expect(AlbumGroupBy.year.isDisabledFor(AlbumSortBy.dateModified), isTrue);
-      expect(AlbumGroupBy.year.isDisabledFor(AlbumSortBy.mostRecentPhoto), isFalse);
+      expect(
+        AlbumGroupBy.year.isDisabledFor(AlbumSortBy.mostRecentPhoto),
+        isFalse,
+      );
       expect(AlbumGroupBy.none.isDisabledFor(AlbumSortBy.dateCreated), isFalse);
-      expect(AlbumGroupBy.owner.isDisabledFor(AlbumSortBy.dateCreated), isFalse);
+      expect(
+        AlbumGroupBy.owner.isDisabledFor(AlbumSortBy.dateCreated),
+        isFalse,
+      );
     });
   });
 
@@ -182,7 +222,11 @@ void main() {
 
     test('year groups by startDate when sorted by oldest photo', () {
       final albums = [
-        _album(id: 'starts-2021', startDate: DateTime(2021, 6), endDate: DateTime(2023, 1)),
+        _album(
+          id: 'starts-2021',
+          startDate: DateTime(2021, 6),
+          endDate: DateTime(2023, 1),
+        ),
       ];
 
       final groups = groupAlbums(

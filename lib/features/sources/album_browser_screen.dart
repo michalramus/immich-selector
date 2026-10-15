@@ -139,7 +139,9 @@ class _AlbumBrowserScreenState extends ConsumerState<AlbumBrowserScreen> {
           // Year grouping falls back to None while disabled, without
           // forgetting the Reviewer's choice for when it's valid again —
           // matches Immich's `getSelectedAlbumGroupOption`.
-          groupBy: _groupBy.isDisabledFor(_sortBy) ? AlbumGroupBy.none : _groupBy,
+          groupBy: _groupBy.isDisabledFor(_sortBy)
+              ? AlbumGroupBy.none
+              : _groupBy,
           groupOrder: _groupOrder,
         ),
         _ => const Center(child: CircularProgressIndicator()),
@@ -181,20 +183,25 @@ class _AlbumList extends StatelessWidget {
       return Center(child: Text('No Albums match "$query".'));
     }
 
-    final groups = groupAlbums(
-      filtered,
-      groupBy: groupBy,
-      order: groupOrder,
-      currentSortBy: sortBy,
-    )
-        .map(
-          (group) => AlbumGroup(
-            id: group.id,
-            name: group.name,
-            albums: sortAlbums(group.albums, sortBy: sortBy, order: sortOrder),
-          ),
-        )
-        .toList();
+    final groups =
+        groupAlbums(
+              filtered,
+              groupBy: groupBy,
+              order: groupOrder,
+              currentSortBy: sortBy,
+            )
+            .map(
+              (group) => AlbumGroup(
+                id: group.id,
+                name: group.name,
+                albums: sortAlbums(
+                  group.albums,
+                  sortBy: sortBy,
+                  order: sortOrder,
+                ),
+              ),
+            )
+            .toList();
 
     return ListView.builder(
       padding: const EdgeInsets.all(16),
@@ -295,7 +302,8 @@ class _AlbumCard extends StatelessWidget {
                   child: FilledButton(
                     onPressed: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => ReviewScreen(source: AlbumSource(album)),
+                        builder: (_) =>
+                            ReviewScreen(source: AlbumSource(album)),
                       ),
                     ),
                     child: const Text('Start Review'),

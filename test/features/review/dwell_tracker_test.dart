@@ -27,7 +27,11 @@ void main() {
       tracker.currentChangedTo('asset-2');
       async.elapse(duration ~/ 2);
 
-      expect(dwelled, isEmpty, reason: 'asset-1 never stayed current long enough');
+      expect(
+        dwelled,
+        isEmpty,
+        reason: 'asset-1 never stayed current long enough',
+      );
 
       async.elapse(duration ~/ 2);
       expect(dwelled, ['asset-2']);

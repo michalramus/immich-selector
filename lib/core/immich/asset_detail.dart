@@ -26,7 +26,8 @@ class ImmichAssetDetail {
 
   factory ImmichAssetDetail.fromJson(Map<String, Object?> json) {
     final exif = json['exifInfo'] as Map<String, Object?>?;
-    final people = (json['people'] as List<Object?>?)
+    final people =
+        (json['people'] as List<Object?>?)
             ?.cast<Map<String, Object?>>()
             .map((person) => person['name']! as String)
             .toList() ??
@@ -109,22 +110,22 @@ class ImmichAssetDetail {
 
   @override
   int get hashCode => Object.hash(
-        originalPath,
-        Object.hashAll(people),
-        width,
-        height,
-        fileSizeInByte,
-        iso,
-        fNumber,
-        exposureTime,
-        focalLength,
-        lensModel,
-        latitude,
-        longitude,
-        city,
-        state,
-        country,
-      );
+    originalPath,
+    Object.hashAll(people),
+    width,
+    height,
+    fileSizeInByte,
+    iso,
+    fNumber,
+    exposureTime,
+    focalLength,
+    lensModel,
+    latitude,
+    longitude,
+    city,
+    state,
+    country,
+  );
 }
 
 bool _listEquals(List<Object?> a, List<Object?> b) {

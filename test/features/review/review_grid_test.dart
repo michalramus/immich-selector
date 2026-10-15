@@ -398,7 +398,8 @@ void main() {
   const filmstripTileExtent = 104.0;
 
   Offset filmstripTileCentre(Offset topLeft, int index) =>
-      topLeft + Offset(index * filmstripTileExtent + filmstripTileExtent / 2, 48);
+      topLeft +
+      Offset(index * filmstripTileExtent + filmstripTileExtent / 2, 48);
 
   testWidgets('cmd+click toggles a filmstrip tile into the selection', (
     tester,
@@ -417,7 +418,11 @@ void main() {
     );
 
     await cmdClickAt(tester, filmstripTileCentre(topLeft, 2));
-    expect(selectionCountText(tester), '1 selected', reason: 'toggled back off');
+    expect(
+      selectionCountText(tester),
+      '1 selected',
+      reason: 'toggled back off',
+    );
 
     await unmount(tester);
   });
@@ -530,25 +535,26 @@ void main() {
     await unmount(tester);
   });
 
-  testWidgets('the filmstrip highlights every selected entry, not just current', (
-    tester,
-  ) async {
-    final container = await buildContainer();
-    final album = stubAlbum(5);
-    await pumpReviewScreen(tester, container, album);
+  testWidgets(
+    'the filmstrip highlights every selected entry, not just current',
+    (tester) async {
+      final container = await buildContainer();
+      final album = stubAlbum(5);
+      await pumpReviewScreen(tester, container, album);
 
-    await pressShift(tester, LogicalKeyboardKey.arrowRight);
-    await pressShift(tester, LogicalKeyboardKey.arrowRight);
-    expect(selectionCountText(tester), '3 selected');
+      await pressShift(tester, LogicalKeyboardKey.arrowRight);
+      await pressShift(tester, LogicalKeyboardKey.arrowRight);
+      expect(selectionCountText(tester), '3 selected');
 
-    expect(
-      find.byKey(const Key('filmstrip-tile-selected')),
-      findsNWidgets(3),
-      reason: 'all three selected entries should be highlighted, not just current',
-    );
+      expect(
+        find.byKey(const Key('filmstrip-tile-selected')),
+        findsNWidgets(3),
+        reason: 'all three selected entries should be highlighted, not just current',
+      );
 
-    await unmount(tester);
-  });
+      await unmount(tester);
+    },
+  );
 
   testWidgets(
     'a rubber-band drag "backwards" lands current where it was released',

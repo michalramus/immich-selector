@@ -96,5 +96,6 @@ class SessionsService {
   /// Abandons [source]'s Session: "a pass I regret leaves nothing behind" -
   /// drops the Session and deletes every Mark it leaves with no other open
   /// Session still referencing it (see [AppDatabase.abandonSession]).
-  Future<void> abandon(Source source) => _db.abandonSession(source.executionKey);
+  Future<void> abandon(Source source) =>
+      _db.abandonSession(source.executionKey);
 }

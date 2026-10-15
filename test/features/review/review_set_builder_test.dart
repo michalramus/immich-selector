@@ -51,93 +51,105 @@ void main() {
       expect(set.entries.single.isStacked, isFalse);
     });
 
-    test('a Stack\'s primary expands to every member, each marked Stacked', () async {
-      final stack = ImmichStack(
-        id: 'stack-1',
-        primaryAssetId: 'asset-primary',
-        assets: [
-          _asset('asset-primary', capturedAt: '2020-06-01T12:00:00.000Z'),
-          _asset('asset-raw', capturedAt: '2020-06-01T12:00:01.000Z'),
-        ],
-      );
+    test(
+      'a Stack\'s primary expands to every member, each marked Stacked',
+      () async {
+        final stack = ImmichStack(
+          id: 'stack-1',
+          primaryAssetId: 'asset-primary',
+          assets: [
+            _asset('asset-primary', capturedAt: '2020-06-01T12:00:00.000Z'),
+            _asset('asset-raw', capturedAt: '2020-06-01T12:00:01.000Z'),
+          ],
+        );
 
-      final set = await buildReviewSet(
-        [_asset('asset-primary', stackId: 'stack-1')],
-        fetchStack: (asset) async {
-          expect(asset.stackId, 'stack-1');
-          return stack;
-        },
-        viewingAccountId: (_) => 'user-michal',
-      );
+        final set = await buildReviewSet(
+          [_asset('asset-primary', stackId: 'stack-1')],
+          fetchStack: (asset) async {
+            expect(asset.stackId, 'stack-1');
+            return stack;
+          },
+          viewingAccountId: (_) => 'user-michal',
+        );
 
-      expect(set.entries, hasLength(2));
-      expect(set.entries.map((e) => e.assetId), [
-        'asset-primary',
-        'asset-raw',
-      ]);
-      expect(set.entries.every((e) => e.isStacked), isTrue);
-    });
+        expect(set.entries, hasLength(2));
+        expect(set.entries.map((e) => e.assetId), [
+          'asset-primary',
+          'asset-raw',
+        ]);
+        expect(set.entries.every((e) => e.isStacked), isTrue);
+      },
+    );
 
-    test('a top-level live photo motion part never appears as an entry', () async {
-      final set = await buildReviewSet(
-        [
-          _asset('still', livePhotoVideoId: 'motion'),
-          _asset('motion', type: AssetType.video),
-        ],
-        fetchStack: (_) async => throw UnimplementedError(),
-        viewingAccountId: (_) => 'user-michal',
-      );
+    test(
+      'a top-level live photo motion part never appears as an entry',
+      () async {
+        final set = await buildReviewSet(
+          [
+            _asset('still', livePhotoVideoId: 'motion'),
+            _asset('motion', type: AssetType.video),
+          ],
+          fetchStack: (_) async => throw UnimplementedError(),
+          viewingAccountId: (_) => 'user-michal',
+        );
 
-      expect(set.entries.map((e) => e.assetId), ['still']);
-    });
+        expect(set.entries.map((e) => e.assetId), ['still']);
+      },
+    );
 
-    test('a motion part hidden inside an expanded Stack never appears', () async {
-      final stack = ImmichStack(
-        id: 'stack-1',
-        primaryAssetId: 'still',
-        assets: [
-          _asset('still', livePhotoVideoId: 'motion'),
-          _asset('motion', type: AssetType.video),
-          _asset('raw-pair'),
-        ],
-      );
+    test(
+      'a motion part hidden inside an expanded Stack never appears',
+      () async {
+        final stack = ImmichStack(
+          id: 'stack-1',
+          primaryAssetId: 'still',
+          assets: [
+            _asset('still', livePhotoVideoId: 'motion'),
+            _asset('motion', type: AssetType.video),
+            _asset('raw-pair'),
+          ],
+        );
 
-      final set = await buildReviewSet(
-        [_asset('still', stackId: 'stack-1')],
-        fetchStack: (_) async => stack,
-        viewingAccountId: (_) => 'user-michal',
-      );
+        final set = await buildReviewSet(
+          [_asset('still', stackId: 'stack-1')],
+          fetchStack: (_) async => stack,
+          viewingAccountId: (_) => 'user-michal',
+        );
 
-      expect(set.entries.map((e) => e.assetId), ['still', 'raw-pair']);
-    });
+        expect(set.entries.map((e) => e.assetId), ['still', 'raw-pair']);
+      },
+    );
 
-    test('chronological order holds across stacked and unstacked entries', () async {
-      final stack = ImmichStack(
-        id: 'stack-1',
-        primaryAssetId: 'burst-1',
-        assets: [
-          _asset('burst-1', capturedAt: '2020-06-15T10:00:00.000Z'),
-          _asset('burst-2', capturedAt: '2020-06-15T10:00:01.000Z'),
-        ],
-      );
+    test(
+      'chronological order holds across stacked and unstacked entries',
+      () async {
+        final stack = ImmichStack(
+          id: 'stack-1',
+          primaryAssetId: 'burst-1',
+          assets: [
+            _asset('burst-1', capturedAt: '2020-06-15T10:00:00.000Z'),
+            _asset('burst-2', capturedAt: '2020-06-15T10:00:01.000Z'),
+          ],
+        );
 
-      final set = await buildReviewSet(
-        [
-          _asset('late', capturedAt: '2020-12-01T00:00:00.000Z'),
-          _asset('burst-1', stackId: 'stack-1'),
-          _asset('early', capturedAt: '2020-01-01T00:00:00.000Z'),
-        ],
-        fetchStack: (_) async => stack,
-        viewingAccountId: (_) => 'user-michal',
-      );
+        final set = await buildReviewSet(
+          [
+            _asset('late', capturedAt: '2020-12-01T00:00:00.000Z'),
+            _asset('burst-1', stackId: 'stack-1'),
+            _asset('early', capturedAt: '2020-01-01T00:00:00.000Z'),
+          ],
+          fetchStack: (_) async => stack,
+          viewingAccountId: (_) => 'user-michal',
+        );
 
-      expect(set.entries.map((e) => e.assetId), [
-        'early',
-        'burst-1',
-        'burst-2',
-        'late',
-      ]);
-    });
+        expect(set.entries.map((e) => e.assetId), [
+          'early',
+          'burst-1',
+          'burst-2',
+          'late',
+        ]);
+      },
+    );
 
     test(
       'descending: true reverses the whole stream, Stack members included',
@@ -302,10 +314,7 @@ void main() {
         viewingAccountId: (_) => 'user-michal',
       );
 
-      expect(set.entries.map((e) => e.assetId), [
-        'asset-primary',
-        'asset-raw',
-      ]);
+      expect(set.entries.map((e) => e.assetId), ['asset-primary', 'asset-raw']);
       expect(transport.lastRequest.path, '/stacks/stack-1');
     });
   });
