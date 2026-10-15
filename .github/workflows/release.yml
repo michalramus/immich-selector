@@ -54,7 +54,7 @@ jobs:
           ln -s /Applications "$staging/Applications"
           hdiutil create -volname "Immich Selector" -srcfolder "$staging" \
             -ov -format UDZO \
-            "$GITHUB_WORKSPACE/immich-selector-${{ github.ref_name }}-macos.dmg"
+            "$GITHUB_WORKSPACE/Immich Selector-${{ github.ref_name }}-macos.dmg"
 
       - name: Package Linux build (.deb)
         if: matrix.platform == 'linux'
@@ -79,7 +79,7 @@ jobs:
             > "$pkg_root/DEBIAN/control"
 
           dpkg-deb --root-owner-group --build "$pkg_root" \
-            "$GITHUB_WORKSPACE/immich-selector_${version}_amd64.deb"
+            "$GITHUB_WORKSPACE/Immich Selector_${version}_amd64.deb"
 
       - name: Install Inno Setup
         if: matrix.platform == 'windows'
@@ -92,13 +92,13 @@ jobs:
           $version = "${{ github.ref_name }}".TrimStart("v")
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" `
             "/DMyAppVersion=$version" `
-            "/DOutputBaseFilename=immich-selector-${{ github.ref_name }}-windows-setup" `
+            "/DOutputBaseFilename=Immich Selector-${{ github.ref_name }}-windows-setup" `
             windows\installer\installer.iss
 
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.platform }}
-          path: immich-selector*
+          path: Immich Selector*
           if-no-files-found: error
 
   release:
