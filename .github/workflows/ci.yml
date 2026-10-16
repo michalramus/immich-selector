@@ -20,7 +20,11 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: dart run build_runner build
-      - run: dart format --output=none --set-exit-if-changed lib test
+      # Generated files are excluded: drift_dev's own formatter disagrees with
+      # `dart format` on some layouts, which would fail this check on every run.
+      - run: |
+          dart format --output=none --set-exit-if-changed \
+            $(find lib test -name '*.dart' -not -name '*.g.dart')
       - run: flutter analyze
       # riverpod_lint runs through custom_lint's CLI: registering it as an
       # analyzer plugin is deprecated in current Dart, and `flutter analyze`
