@@ -43,12 +43,14 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
       if (url != null && mounted) _serverController.text = url;
     });
     ref.read(cacheBudgetBytesProvider.future).then((bytes) {
-      if (mounted)
+      if (mounted) {
         _cacheController.text = _formatGb(bytes ?? defaultCacheBudgetBytes);
+      }
     });
     ref.read(videoMutedSettingProvider.future).then((muted) {
-      if (mounted)
+      if (mounted) {
         setState(() => _videoMutedByDefault = muted ?? defaultVideoMuted);
+      }
     });
   }
 

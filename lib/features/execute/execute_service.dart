@@ -80,16 +80,12 @@ class RemoveFromAlbumResult {
 /// everything in the issue that actually writes to Immich.
 class ExecuteService {
   ExecuteService({
-    required ImmichClient client,
-    required AccountsService accounts,
-    required MarksService marks,
-    required ExecuteReportWriter reportWriter,
-    required AppDatabase db,
-  }) : _client = client,
-       _accounts = accounts,
-       _marks = marks,
-       _reportWriter = reportWriter,
-       _db = db;
+    required this._client,
+    required this._accounts,
+    required this._marks,
+    required this._reportWriter,
+    required this._db,
+  });
 
   final ImmichClient _client;
   final AccountsService _accounts;

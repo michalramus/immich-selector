@@ -71,8 +71,9 @@ class SourcesService {
       }
 
       String displayName(String ownerId) {
-        if (accountById[ownerId] case final account?)
+        if (accountById[ownerId] case final account?) {
           return account.displayName;
+        }
         for (final member in summary.members) {
           if (member.id == ownerId) return member.name;
         }
